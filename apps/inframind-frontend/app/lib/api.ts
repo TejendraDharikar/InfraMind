@@ -1,0 +1,156 @@
+import { initClient } from "@ts-rest/core";
+import {
+  contract,
+  type TAlertSchema,
+  type TCreateUserBodySchema,
+  type TCreateWebhookBodySchema,
+  type TDashboardSummarySchema,
+  type TGetAlertsQuerySchema,
+  type TLoginBodySchema,
+  type TMetricSchema,
+  type TRegisterBodySchema,
+  type TServerWithRelationsSchema,
+  type TUpdateAlertBodySchema,
+  type TUpdateUserBodySchema,
+  type TUserSchema,
+  type TWebhookSchema,
+} from "@inframind/contract";
+
+// Types come straight from the shared contract, so they always match the API.
+export type Server = TServerWithRelationsSchema;
+export type Metric = TMetricSchema;
+export type Alert = TAlertSchema;
+export type DashboardSummary = TDashboardSummarySchema;
+export type Webhook = TWebhookSchema;
+export type User = TUserSchema;
+export type {
+  TAlertSeverity as AlertSeverity,
+  TAlertStatus as AlertStatus,
+  TRole as Role,
+  TServerStatus as ServerStatus,
+} from "@inframind/contract";
+
+/**
+ * Typed client generated from the contract. Requests go to /api on this
+ * origin; next.config.js proxies them to the backend, so the session cookie
+ * stays first-party.
+ */
+export const client = initClient(contract, {
+  baseUrl: "/api",
+  baseHeaders: {},
+  credentials: "include",
+});
+
+/** A non-2xx response, carrying the API's `{ error, details }` body. */
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+    public readonly details?: unknown,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+// ---------------------------------------------------------------- 401 events
+
+type Listener = () => void;
+const unauthorizedListeners = new Set<Listener>();
+
+/** Called whenever any request comes back 401 (session missing or expired). */
+export const onUnauthorized = (listener: Listener) => {
+  unauthorizedListeners.add(listener);
+  return () => {
+    unauthorizedListeners.delete(listener);
+  };
+};
+
+type SuccessBody<R> = Extract<R, { status: 200 | 201 }> extends { body: infer B }
+  ? B
+  : never;
+
+/** Resolves to the body of a 2xx response; throws ApiError for anything else. */
+export async function unwrap<R extends { status: number; body: unknown }>(
+  request: Promise<R>,
+): Promise<SuccessBody<R>> {
+  const res = await request;
+  if (res.status >= 200 && res.status < 300) return res.body as SuccessBody<R>;
+
+  const body = (res.body ?? {}) as { error?: unknown; details?: unknown };
+  const message =
+    typeof body.error === "string"
+      ? body.error
+      : res.status >= 500
+        ? "The Inframind API is unavailable. Please try again."
+        : `Request failed (${res.status})`;
+
+  if (res.status === 401) unauthorizedListeners.forEach((listener) => listener());
+  throw new ApiError(res.status, message, body.details);
+}
+
+/** A readable message for any error thrown by the api helpers. */
+export const errorMessage = (error: unknown) => {
+  if (error instanceof ApiError) {
+    const issues = (error.details as { body?: { message: string }[] } | undefined)
+      ?.body;
+    return issues?.length ? issues.map((i) => i.message).join(". ") : error.message;
+  }
+  if (error instanceof TypeError) return "Can't reach the Inframind API.";
+  return error instanceof Error ? error.message : "Something went wrong.";
+};
+
+// ------------------------------------------------------------------- helpers
+
+const data = <T extends { data: unknown }>(body: T) => body.data as T["data"];
+
+export const api = {
+  // Session
+  me: () => unwrap(client.authentication.me()).then(data),
+  login: (body: TLoginBodySchema) =>
+    unwrap(client.authentication.login({ body })).then(data),
+  register: (body: TRegisterBodySchema) =>
+    unwrap(client.authentication.register({ body })).then(data),
+  logout: () => unwrap(client.authentication.logout()),
+
+  // Dashboard
+  getDashboardSummary: () =>
+    unwrap(client.dashboard.getDashboardSummary()).then(data),
+
+  // Servers and metrics
+  getServers: () =>
+    unwrap(client.inframind.getServers({ query: { limit: 1000 } })).then(data),
+  getLatestMetrics: (serverId: string, limit = 24) =>
+    unwrap(
+      client.inframind.getLatestServerMetrics({
+        params: { serverId },
+        query: { limit },
+      }),
+    ).then(data),
+
+  // Alerts
+  getAlerts: (query: Partial<TGetAlertsQuerySchema> = {}) =>
+    unwrap(client.inframind.getAlerts({ query })).then(data),
+  updateAlert: (id: string, body: TUpdateAlertBodySchema) =>
+    unwrap(client.inframind.updateAlert({ params: { id }, body })).then(data),
+
+  // Webhooks (ADMIN)
+  getWebhooks: () => unwrap(client.inframind.getWebhooks()).then(data),
+  createWebhook: (body: TCreateWebhookBodySchema) =>
+    unwrap(client.inframind.createWebhook({ body })).then(data),
+  toggleWebhook: (id: string) =>
+    unwrap(
+      client.inframind.toggleWebhook({ params: { id } }),
+    ).then(data),
+  deleteWebhook: (id: string) =>
+    unwrap(client.inframind.deleteWebhook({ params: { id } })).then(data),
+
+  // Users (ADMIN)
+  getUsers: () => unwrap(client.users.getUsers()).then(data),
+  createUser: (body: TCreateUserBodySchema) =>
+    unwrap(client.users.createUser({ body })).then(data),
+  updateUser: (id: string, body: TUpdateUserBodySchema) =>
+    unwrap(client.users.updateUser({ params: { id }, body })).then(data),
+  deleteUser: (id: string) =>
+    unwrap(client.users.deleteUser({ params: { id } })).then(data),
+};

@@ -1,0 +1,217 @@
+import z from "zod";
+import { DateTimeSchema, envelope, listEnvelope } from "../common";
+import {
+  AlertSeveritySchema,
+  AlertStatusSchema,
+  ServerStatusSchema,
+} from "../enums";
+
+const limitOffset = {
+  limit: z.coerce.number().int().min(1).max(1000).default(100),
+  offset: z.coerce.number().int().min(0).default(0),
+};
+
+// ==========================================
+// 1. Server Schemas
+// ==========================================
+export const ServerSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  hostName: z.string(),
+  status: ServerStatusSchema,
+  createdAt: DateTimeSchema,
+  updatedAt: DateTimeSchema,
+  userId: z.string().nullable(),
+  projectId: z.string().nullable(),
+});
+
+export type TServerSchema = z.infer<typeof ServerSchema>;
+
+export const CreateServerBodySchema = z.object({
+  name: z.string().min(1),
+  hostName: z.string().min(1),
+  status: ServerStatusSchema.default("ONLINE"),
+  projectId: z.string().nullable().optional(),
+});
+
+export type TCreateServerBodySchema = z.infer<typeof CreateServerBodySchema>;
+
+export const UpdateServerBodySchema = z.object({
+  name: z.string().min(1).optional(),
+  hostName: z.string().min(1).optional(),
+  status: ServerStatusSchema.optional(),
+  projectId: z.string().nullable().optional(),
+});
+
+export type TUpdateServerBodySchema = z.infer<typeof UpdateServerBodySchema>;
+
+export const GetServersQuerySchema = z.object({
+  status: ServerStatusSchema.optional(),
+  ...limitOffset,
+});
+
+export type TGetServersQuerySchema = z.infer<typeof GetServersQuerySchema>;
+
+// ==========================================
+// 2. Metric Schemas
+// ==========================================
+export const MetricSchema = z.object({
+  id: z.string(),
+  serverId: z.string(),
+  timestamp: DateTimeSchema,
+  cpuUsage: z.number(),
+  memoryUsage: z.number(),
+  networkUsage: z.number(),
+  diskUsage: z.number(),
+});
+
+export type TMetricSchema = z.infer<typeof MetricSchema>;
+
+const percentage = z.number().min(0).max(100);
+
+export const CreateMetricBodySchema = z.object({
+  serverId: z.string(),
+  cpuUsage: percentage,
+  memoryUsage: percentage,
+  networkUsage: percentage,
+  diskUsage: percentage,
+});
+
+export type TCreateMetricBodySchema = z.infer<typeof CreateMetricBodySchema>;
+
+export const GetMetricsQuerySchema = z.object({
+  serverId: z.string().optional(),
+  ...limitOffset,
+});
+
+export type TGetMetricsQuerySchema = z.infer<typeof GetMetricsQuerySchema>;
+
+export const GetLatestMetricsQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(1000).default(24),
+});
+
+// ==========================================
+// 3. Alert Schemas
+// ==========================================
+export const AlertSchema = z.object({
+  id: z.string(),
+  serverId: z.string(),
+  type: z.string(),
+  message: z.string(),
+  severity: AlertSeveritySchema,
+  status: AlertStatusSchema,
+  createdAt: DateTimeSchema,
+  resolvedAt: DateTimeSchema.nullable(),
+  userId: z.string().nullable(),
+  server: ServerSchema.optional(),
+});
+
+export type TAlertSchema = z.infer<typeof AlertSchema>;
+
+export const CreateAlertBodySchema = z.object({
+  serverId: z.string(),
+  type: z.string().min(1),
+  message: z.string().min(1),
+  severity: AlertSeveritySchema,
+  status: AlertStatusSchema.default("OPEN"),
+});
+
+export type TCreateAlertBodySchema = z.infer<typeof CreateAlertBodySchema>;
+
+export const UpdateAlertBodySchema = z.object({
+  status: AlertStatusSchema.optional(),
+  message: z.string().min(1).optional(),
+  severity: AlertSeveritySchema.optional(),
+});
+
+export type TUpdateAlertBodySchema = z.infer<typeof UpdateAlertBodySchema>;
+
+export const GetAlertsQuerySchema = z.object({
+  serverId: z.string().optional(),
+  severity: AlertSeveritySchema.optional(),
+  status: AlertStatusSchema.optional(),
+  ...limitOffset,
+});
+
+export type TGetAlertsQuerySchema = z.infer<typeof GetAlertsQuerySchema>;
+
+// A server together with its most recent metrics and alerts.
+export const ServerWithRelationsSchema = ServerSchema.extend({
+  metrics: z.array(MetricSchema).optional(),
+  alerts: z.array(AlertSchema.omit({ server: true })).optional(),
+});
+
+export type TServerWithRelationsSchema = z.infer<
+  typeof ServerWithRelationsSchema
+>;
+
+// ==========================================
+// 4. Webhook Schemas
+// ==========================================
+export const WebhookSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  url: z.string(),
+  events: z.string(),
+  isActive: z.boolean(),
+  createdAt: DateTimeSchema,
+  updatedAt: DateTimeSchema,
+});
+
+export type TWebhookSchema = z.infer<typeof WebhookSchema>;
+
+export const CreateWebhookBodySchema = z.object({
+  name: z.string().min(1),
+  url: z.string().url(),
+  events: z.string(),
+  isActive: z.boolean().default(true),
+});
+
+export type TCreateWebhookBodySchema = z.infer<typeof CreateWebhookBodySchema>;
+
+export const UpdateWebhookBodySchema = CreateWebhookBodySchema.partial();
+
+export type TUpdateWebhookBodySchema = z.infer<typeof UpdateWebhookBodySchema>;
+
+// ==========================================
+// 5. Response envelopes
+// ==========================================
+export const ServerResponseSchema = envelope(ServerWithRelationsSchema);
+export type TServerResponseSchema = z.infer<typeof ServerResponseSchema>;
+export const ServersListResponseSchema = listEnvelope(ServerWithRelationsSchema);
+export type TServersListResponseSchema = z.infer<
+  typeof ServersListResponseSchema
+>;
+
+export const MetricResponseSchema = envelope(MetricSchema);
+export type TMetricResponseSchema = z.infer<typeof MetricResponseSchema>;
+export const MetricsListResponseSchema = listEnvelope(MetricSchema);
+export type TMetricsListResponseSchema = z.infer<
+  typeof MetricsListResponseSchema
+>;
+export const LatestMetricsResponseSchema = listEnvelope(MetricSchema).extend({
+  count: z.number(),
+});
+export type TLatestMetricsResponseSchema = z.infer<
+  typeof LatestMetricsResponseSchema
+>;
+export const CreateMetricResponseSchema = envelope(
+  MetricSchema.extend({ alerts: z.array(AlertSchema) }),
+);
+export type TCreateMetricResponseSchema = z.infer<
+  typeof CreateMetricResponseSchema
+>;
+
+export const AlertResponseSchema = envelope(AlertSchema);
+export type TAlertResponseSchema = z.infer<typeof AlertResponseSchema>;
+export const AlertsListResponseSchema = listEnvelope(AlertSchema);
+export type TAlertsListResponseSchema = z.infer<
+  typeof AlertsListResponseSchema
+>;
+
+export const WebhookResponseSchema = envelope(WebhookSchema);
+export type TWebhookResponseSchema = z.infer<typeof WebhookResponseSchema>;
+export const WebhooksListResponseSchema = listEnvelope(WebhookSchema);
+export type TWebhooksListResponseSchema = z.infer<
+  typeof WebhooksListResponseSchema
+>;

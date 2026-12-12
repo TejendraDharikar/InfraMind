@@ -4,8 +4,9 @@
   "private": true,
   "description": "AI-Powered DevOps Dashboard — Monorepo",
   "workspaces": [
-    "inframind-frontend",
-    "inframind-backend"
+    "libs/contract",
+    "apps/inframind-backend",
+    "apps/inframind-frontend"
   ],
   "scripts": {
     "dev:frontend": "yarn nx run inframind-frontend:dev",
@@ -16,7 +17,8 @@
     "db:generate": "yarn workspace inframind-backend prisma generate",
     "db:seed": "yarn workspace inframind-backend run seed",
     "db:studio": "yarn workspace inframind-backend prisma studio",
-    "prepare": "husky"
+    "prepare": "husky",
+    "build:contract": "yarn workspace @inframind/contract build"
   },
   "devDependencies": {
     "@commitlint/cli": "^19",
@@ -25,6 +27,8 @@
     "nx": "^20"
   },
   "dependencies": {
-    "yarn": "^1.22.22"
+    "@ts-rest/core": "^3.52.1",
+    "yarn": "^1.22.22",
+    "zod": "^3.25.76"
   }
 }

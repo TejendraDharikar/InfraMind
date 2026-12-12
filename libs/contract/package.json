@@ -1,0 +1,23 @@
+{
+  "name": "@inframind/contract",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Shared ts-rest contract and zod schemas for Inframind",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsc -p tsconfig.json --watch",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "peerDependencies": {
+    "@ts-rest/core": "^3.52.1",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "typescript": "^5.1.3"
+  }
+}
