@@ -2,10 +2,21 @@
 
 import { useState, useEffect } from "react";
 import DashboardLayout from "../components/DashboardLayout";
-import { api } from "../lib/api";
+import { FormError } from "../components/AuthForm";
+import { api, errorMessage, type Webhook } from "../lib/api";
 
 export default function SettingsPage() {
-  const [webhooks, setWebhooks] = useState<any[]>([]);
+  // Webhook URLs are often secrets, so the API limits them to ADMIN.
+  return (
+    <DashboardLayout minRole="ADMIN">
+      <WebhookSettings />
+    </DashboardLayout>
+  );
+}
+
+function WebhookSettings() {
+  const [webhooks, setWebhooks] = useState<Webhook[]>([]);
+  const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isAdding, setIsAdding] = useState(false);
   
@@ -18,10 +29,9 @@ export default function SettingsPage() {
   const fetchWebhooks = async () => {
     try {
       setIsLoading(true);
-      const data = await api.getWebhooks();
-      setWebhooks(data);
+      setWebhooks(await api.getWebhooks());
     } catch (err) {
-      console.error("Failed to fetch webhooks:", err);
+      setError(errorMessage(err));
     } finally {
       setIsLoading(false);
     }
@@ -37,14 +47,15 @@ export default function SettingsPage() {
     
     try {
       setIsSubmitting(true);
-      await api.createWebhook({ name: newName, url: newUrl, events: newEvents });
-      await fetchWebhooks();
+      setError(null);
+      const created = await api.createWebhook({ name: newName, url: newUrl, events: newEvents, isActive: true });
+      setWebhooks((prev) => [created, ...prev]);
       setIsAdding(false);
       setNewName("");
       setNewUrl("");
       setNewEvents("critical_alert");
     } catch (err) {
-      console.error("Failed to add webhook:", err);
+      setError(errorMessage(err));
     } finally {
       setIsSubmitting(false);
     }
@@ -53,23 +64,23 @@ export default function SettingsPage() {
   const handleDelete = async (id: string) => {
     try {
       await api.deleteWebhook(id);
-      setWebhooks(webhooks.filter(w => w.id !== id));
+      setWebhooks((prev) => prev.filter((w) => w.id !== id));
     } catch (err) {
-      console.error("Failed to delete webhook:", err);
+      setError(errorMessage(err));
     }
   };
 
   const handleToggle = async (id: string) => {
     try {
-      await api.toggleWebhook(id);
-      setWebhooks(webhooks.map(w => w.id === id ? { ...w, isActive: !w.isActive } : w));
+      const updated = await api.toggleWebhook(id);
+      setWebhooks((prev) => prev.map((w) => (w.id === id ? updated : w)));
     } catch (err) {
-      console.error("Failed to toggle webhook:", err);
+      setError(errorMessage(err));
     }
   };
 
   return (
-    <DashboardLayout>
+    <>
       <div className="mb-8">
         <h1 className="text-2xl font-bold text-white mb-2">Settings & Integrations</h1>
         <p className="text-slate-400">Manage external integrations and webhook destinations.</p>
@@ -88,6 +99,10 @@ export default function SettingsPage() {
               + Add Webhook
             </button>
           )}
+        </div>
+
+        <div className="mb-6">
+          <FormError message={error} />
         </div>
 
         {isAdding && (
@@ -190,6 +205,6 @@ export default function SettingsPage() {
           )}
         </div>
       </div>
-    </DashboardLayout>
+    </>
   );
 }

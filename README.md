@@ -4,7 +4,7 @@
 
 Inframind collects resource metrics (CPU, memory, network, disk) from your servers. It checks every reading for anomalies, raises alerts when something looks wrong, and pushes everything live to a dashboard. Alerts can also be forwarded to external tools through webhooks.
 
-> **Project status:** in active development. The backend API, the shared contract and authentication are in place. The web dashboard is still being moved onto the new API and login flow. See [Roadmap](#roadmap).
+> **Project status:** in active development. The backend API, the shared contract, authentication and the web dashboard are in place. See [Roadmap](#roadmap).
 
 ---
 
@@ -37,7 +37,8 @@ Inframind collects resource metrics (CPU, memory, network, disk) from your serve
 - **Dashboard summary.** Server counts by status, an open-alert breakdown, and 24-hour metric averages.
 - **Live updates.** New metrics, alerts and server changes are pushed to signed-in browsers over Socket.io.
 - **Webhooks.** Alert batches are forwarded to any HTTP endpoint (Slack, Discord, PagerDuty bridges and similar).
-- **Accounts and roles.** Cookie-based sessions, four roles, and access rules declared next to each API route.
+- **Accounts and roles.** Cookie-based sessions, four roles, and access rules declared next to each API route. The dashboard shows each person only the pages and actions their role allows.
+- **User management.** Admins add people, change their roles and remove them from the Users page.
 - **Customisable dashboard.** Widgets can be dragged and resized, and the layout is saved in the browser.
 - **Generated API docs.** Swagger UI is built from the same contract the server enforces, so the docs can't drift from the API.
 
@@ -77,7 +78,7 @@ flowchart LR
 - the backend validates every request and every response against it,
 - the access rules are enforced by a single middleware,
 - the OpenAPI document and Swagger UI are generated,
-- the frontend can get a fully typed API client (Phase 3).
+- the frontend uses a fully typed API client built from it.
 
 **Request lifecycle**
 
@@ -134,9 +135,11 @@ inframind/
 │   │   ├── .env.example
 │   │   └── Dockerfile
 │   └── inframind-frontend/         Next.js dashboard
-│       ├── app/                    Pages: dashboard, servers, metrics, alerts, settings
-│       │   ├── components/         Widgets, charts, layout
-│       │   └── lib/                API client, socket hook, demo data
+│       ├── app/                    Pages: dashboard, servers, metrics, alerts, users, settings, login, register
+│       │   ├── components/         Widgets, charts, layout, auth form
+│       │   └── lib/                Typed API client, auth and socket providers, status styles
+│       ├── middleware.ts           Sends visitors without a session to /login
+│       ├── .env.example
 │       └── Dockerfile
 ├── libs/
 │   └── contract/                   @inframind/contract: routes, schemas, enums, access rules
@@ -194,7 +197,7 @@ yarn dev:frontend   # http://localhost:3000
 
 | URL | What |
 | --- | --- |
-| http://localhost:3000 | Dashboard |
+| http://localhost:3000 | Dashboard (sign in with the seeded admin account) |
 | http://localhost:5000/api-docs | Swagger UI |
 | http://localhost:5000/api-docs.json | OpenAPI document |
 | http://localhost:5000/api/health | Health check |
@@ -237,6 +240,15 @@ Backend variables, read from `apps/inframind-backend/.env`:
 | `SEED_ADMIN_PASSWORD` | no | random, printed once | Its password |
 
 In production (`NODE_ENV=production`) the session cookie is also marked `Secure`, so serve the app over HTTPS.
+
+Frontend variables, read from `apps/inframind-frontend/.env.local` (see `.env.example`):
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `BACKEND_URL` | `http://localhost:5000` | Where the Next.js server proxies `/api/*`. Read at build time |
+| `NEXT_PUBLIC_BACKEND_URL` | `http://localhost:5000` | Where the browser reaches the backend directly, for Socket.io and the API docs link |
+
+The browser calls the API through the `/api` proxy, so the session cookie stays on the dashboard's own origin.
 
 ## Scripts
 
@@ -440,7 +452,7 @@ Because responses are validated against the contract, a test also fails if a han
 
 - [x] **Phase 1: one shared contract.** `@inframind/contract`, enums aligned with Prisma, typed controllers, request and response validation, generated OpenAPI.
 - [x] **Phase 2: authentication.** Cookie sessions, roles, contract-declared access rules, rate limiting, protected sockets.
-- [ ] **Phase 3: frontend.** Typed ts-rest client, login and registration pages, the new enum values, the session-aware socket.
+- [x] **Phase 3: frontend.** Typed ts-rest client, login and registration pages, role-aware pages and actions, user management, the session-aware socket.
 - [ ] **Phase 4: intelligence and alerting.** Per-server ingest keys for metric agents, learned anomaly detection, richer webhook events, billing on top of subscriptions.
 - [ ] **Phase 5: production.** Postgres, CI (lint, type check, tests), hardened Docker images, deployment.
 

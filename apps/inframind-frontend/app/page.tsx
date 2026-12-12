@@ -1,194 +1,174 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import DashboardLayout from "./components/DashboardLayout";
 import StatCard from "./components/StatCard";
 import ServerStatusGrid from "./components/ServerStatusGrid";
 import MetricsChart from "./components/MetricsChart";
 import Alerts from "./components/Alerts";
 import DraggableDashboard from "./components/DraggableDashboard";
-import { api, DashboardSummary, Server, Metric, Alert } from "./lib/api";
-import { demoDashboardSummary, demoServers, generateDemoMetrics, demoAlerts } from "./lib/demo-data";
-import { useSocket } from "./lib/useSocket";
+import { api, errorMessage, type Alert, type DashboardSummary, type Metric, type Server } from "./lib/api";
+import { useSocketEvent } from "./lib/socket";
+
+const MAX_CHART_POINTS = 24;
 
 export default function Home() {
+  return (
+    <DashboardLayout>
+      <Overview />
+    </DashboardLayout>
+  );
+}
+
+function Overview() {
   const [isLoading, setIsLoading] = useState(true);
-  const [isError, setIsError] = useState(false);
-  
+  const [error, setError] = useState<string | null>(null);
+
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [servers, setServers] = useState<Server[]>([]);
-  const [metrics, setMetrics] = useState<Metric[]>([]);
   const [alerts, setAlerts] = useState<Alert[]>([]);
+  const [chartServerId, setChartServerId] = useState<string | null>(null);
+  const [metrics, setMetrics] = useState<Metric[]>([]);
 
-  const socket = useSocket();
+  const refreshSummary = useCallback(async () => {
+    try {
+      setSummary(await api.getDashboardSummary());
+    } catch {
+      // Keep showing the last summary; the next event or reload will retry.
+    }
+  }, []);
 
   useEffect(() => {
-    const fetchData = async () => {
+    const load = async () => {
       try {
-        setIsLoading(true);
-        // Fetch initial data from real API
-        const [sumData, srvData, altData] = await Promise.all([
+        const [summaryData, serverData, alertData] = await Promise.all([
           api.getDashboardSummary(),
           api.getServers(),
-          api.getAlerts()
+          api.getAlerts({ status: "OPEN", limit: 50 }),
         ]);
-        
-        setSummary(sumData);
-        setServers(srvData);
-        setAlerts(altData);
+        setSummary(summaryData);
+        setServers(serverData);
+        setAlerts(alertData);
 
-        // Fetch metrics for the first server as default for the chart
-        if (srvData.length > 0) {
-          const metData = await api.getLatestMetrics(srvData[0].id);
-          setMetrics(metData);
+        const first = serverData[0];
+        if (first) {
+          setChartServerId(first.id);
+          setMetrics(await api.getLatestMetrics(first.id, MAX_CHART_POINTS));
         }
-        
-        setIsError(false);
-      } catch (error) {
-        console.error("Failed to fetch real data, falling back to demo data:", error);
-        setIsError(true);
-        
-        // Fallback to demo data
-        setSummary(demoDashboardSummary);
-        setServers(demoServers);
-        setAlerts(demoAlerts);
-        setMetrics(generateDemoMetrics(demoServers[0].id));
+        setError(null);
+      } catch (err) {
+        setError(errorMessage(err));
       } finally {
         setIsLoading(false);
       }
     };
-
-    fetchData();
-    // Removed polling: const interval = setInterval(fetchData, 30000);
+    load();
   }, []);
 
-  useEffect(() => {
-    if (!socket) return;
+  // ---------------------------------------------------------- live updates
 
-    socket.on('new_metric', (metric: Metric) => {
-      setMetrics((prev) => {
-        // Only add if it's for the currently viewed server (which we assume is servers[0] for MVP)
-        // In a full app, we'd have a selectedServer state
-        if (servers.length > 0 && metric.serverId === servers[0].id) {
-          // Add new metric, keep only latest 24
-          const newMetrics = [metric, ...prev];
-          return newMetrics.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()).slice(-24);
-        }
-        return prev;
-      });
-      
-      // Also update the server grid latest metric
-      setServers((prev) => 
-        prev.map(s => {
-          if (s.id === metric.serverId) {
-            return { ...s, metrics: [metric] };
-          }
-          return s;
-        })
-      );
+  useSocketEvent("new_metric", (metric) => {
+    if (metric.serverId === chartServerId) {
+      setMetrics((prev) => [...prev, metric].slice(-MAX_CHART_POINTS));
+    }
+    setServers((prev) =>
+      prev.map((s) => (s.id === metric.serverId ? { ...s, metrics: [metric] } : s)),
+    );
+  });
+
+  useSocketEvent("new_alert", (alert) => {
+    if (alert.status === "OPEN") setAlerts((prev) => [alert, ...prev].slice(0, 50));
+    refreshSummary();
+  });
+
+  useSocketEvent("alert_updated", (updated) => {
+    setAlerts((prev) => {
+      const others = prev.filter((a) => a.id !== updated.id);
+      return updated.status === "OPEN" ? [updated, ...others] : others;
     });
+    refreshSummary();
+  });
 
-    socket.on('new_alert', (alert: Alert) => {
-      setAlerts((prev) => [alert, ...prev].slice(0, 50));
-      
-      setSummary((prev) => {
-        if (!prev) return prev;
-        return {
-          ...prev,
-          summary: {
-            ...prev.summary,
-            totalAlerts: prev.summary.totalAlerts + 1,
-            criticalAlerts: alert.severity === 'critical' ? prev.summary.criticalAlerts + 1 : prev.summary.criticalAlerts,
-            warningAlerts: alert.severity === 'warning' ? prev.summary.warningAlerts + 1 : prev.summary.warningAlerts,
-          }
-        };
-      });
-    });
+  useSocketEvent("alert_deleted", (id) => {
+    setAlerts((prev) => prev.filter((a) => a.id !== id));
+    refreshSummary();
+  });
 
-    socket.on('alert_updated', (updatedAlert: Alert) => {
-      setAlerts((prev) => prev.map(a => a.id === updatedAlert.id ? updatedAlert : a).filter(a => a.status === 'open'));
-    });
+  useSocketEvent("server_updated", (updated) => {
+    setServers((prev) =>
+      prev.map((s) => (s.id === updated.id ? { ...updated, metrics: s.metrics } : s)),
+    );
+    refreshSummary();
+  });
 
-    socket.on('alert_deleted', (deletedAlertId: string) => {
-      setAlerts((prev) => prev.filter(a => a.id !== deletedAlertId));
-    });
+  useSocketEvent("server_deleted", (id) => {
+    setServers((prev) => prev.filter((s) => s.id !== id));
+    refreshSummary();
+  });
 
-    socket.on('server_updated', (updatedServer: Server) => {
-      setServers((prev) => prev.map(s => s.id === updatedServer.id ? { ...updatedServer, metrics: s.metrics } : s));
-    });
-
-    return () => {
-      socket.off('new_metric');
-      socket.off('new_alert');
-      socket.off('alert_updated');
-      socket.off('alert_deleted');
-      socket.off('server_updated');
-    };
-  }, [socket, servers]);
+  const chartServer = servers.find((s) => s.id === chartServerId);
 
   return (
-    <DashboardLayout>
+    <>
       <div className="mb-8 flex justify-between items-end">
         <div>
           <h1 className="text-2xl font-bold text-white mb-2">Infrastructure Overview</h1>
           <p className="text-slate-400">Monitor your system health and AI-detected anomalies.</p>
         </div>
-        
-        {isError && !isLoading && (
-          <div className="bg-amber-500/10 border border-amber-500/20 text-amber-400 px-3 py-1.5 rounded-lg text-sm flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
-            Using Demo Data (Backend Offline)
-          </div>
-        )}
       </div>
+
+      {error && (
+        <div role="alert" className="mb-6 bg-red-500/10 border border-red-500/20 text-red-400 px-4 py-3 rounded-lg text-sm">
+          Couldn&apos;t load the dashboard: {error}
+        </div>
+      )}
 
       <DraggableDashboard>
         {{
           stats: (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-              <StatCard 
-                title="Total Servers" 
-                value={summary?.summary.totalServers ?? 0} 
-                icon="🖥️" 
-                isLoading={isLoading} 
+              <StatCard
+                title="Total Servers"
+                value={summary?.summary.totalServers ?? 0}
+                icon="🖥️"
+                isLoading={isLoading}
               />
-              <StatCard 
-                title="Active Alerts" 
-                value={summary?.summary.totalAlerts ?? 0} 
-                icon="⚠️" 
-                trend={{ value: "2", isPositive: false }} 
-                isLoading={isLoading} 
+              <StatCard
+                title="Open Alerts"
+                value={summary?.summary.totalAlerts ?? 0}
+                icon="⚠️"
+                isLoading={isLoading}
               />
-              <StatCard 
-                title="Avg CPU Usage" 
-                value={`${summary?.metrics.average.cpu ?? 0}%`} 
-                icon="⚡" 
-                trend={{ value: "5%", isPositive: true }} 
-                isLoading={isLoading} 
+              <StatCard
+                title="Avg CPU (24h)"
+                value={`${summary?.metrics.average.cpu ?? 0}%`}
+                icon="⚡"
+                isLoading={isLoading}
               />
-              <StatCard 
-                title="Avg Memory Usage" 
-                value={`${summary?.metrics.average.memory ?? 0}%`} 
-                icon="🧠" 
-                trend={{ value: "12%", isPositive: false }} 
-                isLoading={isLoading} 
+              <StatCard
+                title="Avg Memory (24h)"
+                value={`${summary?.metrics.average.memory ?? 0}%`}
+                icon="🧠"
+                isLoading={isLoading}
               />
             </div>
           ),
           chart: (
-            <MetricsChart data={metrics} isLoading={isLoading} />
+            <MetricsChart
+              data={metrics}
+              isLoading={isLoading}
+              title={chartServer ? `Resource usage · ${chartServer.name}` : undefined}
+            />
           ),
-          alerts: (
-            <Alerts alerts={alerts} isLoading={isLoading} />
-          ),
+          alerts: <Alerts alerts={alerts} isLoading={isLoading} />,
           serverGrid: (
             <div className="h-full">
               <h2 className="text-lg font-semibold text-slate-100 mb-4">Server Status</h2>
               <ServerStatusGrid servers={servers} isLoading={isLoading} />
             </div>
-          )
+          ),
         }}
       </DraggableDashboard>
-    </DashboardLayout>
+    </>
   );
 }

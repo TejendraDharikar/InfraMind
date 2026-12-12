@@ -1,14 +1,19 @@
 /** @type {import('next').NextConfig} */
+
+// Where the Next.js server forwards /api/* (server side, read at build time).
+const backendUrl = process.env.BACKEND_URL || "http://localhost:5000";
+
 const nextConfig = {
   reactStrictMode: true,
   async rewrites() {
     return [
       {
-        source: '/api/:path*',
-        destination: 'http://localhost:5000/api/:path*' // Proxy to Backend
-      }
-    ]
-  }
+        // Proxy the API through this origin so the session cookie is first-party.
+        source: "/api/:path*",
+        destination: `${backendUrl}/api/:path*`,
+      },
+    ];
+  },
 };
 
 module.exports = nextConfig;

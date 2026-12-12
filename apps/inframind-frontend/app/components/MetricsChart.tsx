@@ -14,7 +14,7 @@ import {
   Filler,
   ChartOptions
 } from "chart.js";
-import { Metric } from "../lib/api";
+import type { Metric } from "../lib/api";
 
 ChartJS.register(
   CategoryScale,
@@ -30,9 +30,14 @@ ChartJS.register(
 interface MetricsChartProps {
   data: Metric[];
   isLoading?: boolean;
+  title?: string;
 }
 
-export default function MetricsChart({ data, isLoading }: MetricsChartProps) {
+export default function MetricsChart({
+  data,
+  isLoading,
+  title = "Resource Utilization",
+}: MetricsChartProps) {
   const chartData = useMemo(() => {
     if (!data || data.length === 0) return null;
 
@@ -131,7 +136,7 @@ export default function MetricsChart({ data, isLoading }: MetricsChartProps) {
     return (
       <div className="glass-card p-6 h-[400px] flex flex-col">
         <h3 className="text-lg font-semibold text-slate-100 mb-6 flex items-center gap-2">
-          <span className="text-electric-blue">📈</span> Resource Utilization
+          <span className="text-electric-blue">📈</span> {title}
         </h3>
         <div className="flex-1 animate-pulse bg-white/5 rounded-lg border border-white/5"></div>
       </div>
@@ -142,13 +147,11 @@ export default function MetricsChart({ data, isLoading }: MetricsChartProps) {
     <div className="glass-card p-6 h-[400px] flex flex-col">
       <div className="flex justify-between items-center mb-6">
         <h3 className="text-lg font-semibold text-slate-100 flex items-center gap-2">
-          <span className="text-electric-blue">📈</span> Resource Utilization
+          <span className="text-electric-blue">📈</span> {title}
         </h3>
-        <select className="bg-navy-900 border border-white/10 text-slate-300 text-sm rounded-md px-3 py-1.5 focus:outline-none focus:border-electric-blue/50">
-          <option>Last 24 Hours</option>
-          <option>Last 7 Days</option>
-          <option>Last 30 Days</option>
-        </select>
+        <span className="text-xs text-slate-500">
+          Latest {data.length} readings
+        </span>
       </div>
       
       <div className="flex-1 relative w-full">

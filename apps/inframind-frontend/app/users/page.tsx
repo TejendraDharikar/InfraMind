@@ -1,0 +1,244 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { ROLE_RANK } from "@inframind/contract";
+import DashboardLayout from "../components/DashboardLayout";
+import { Field, FormError } from "../components/AuthForm";
+import { api, errorMessage, type Role, type User } from "../lib/api";
+import { useAuth } from "../lib/auth";
+import { formatTimeAgo, ROLE_LABEL } from "../lib/status";
+
+const ROLES: Role[] = ["VIEWER", "MEMBER", "ADMIN", "SUPER_ADMIN"];
+
+export default function UsersPage() {
+  return (
+    <DashboardLayout minRole="ADMIN">
+      <UserManagement />
+    </DashboardLayout>
+  );
+}
+
+function UserManagement() {
+  const { user: me } = useAuth();
+  const [users, setUsers] = useState<User[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [isAdding, setIsAdding] = useState(false);
+
+  useEffect(() => {
+    api
+      .getUsers()
+      .then(setUsers)
+      .catch((err) => setError(errorMessage(err)))
+      .finally(() => setIsLoading(false));
+  }, []);
+
+  if (!me) return null;
+
+  // Same rule as the backend: SUPER_ADMIN manages everyone, others only
+  // roles ranked below their own.
+  const canManage = (role: Role) =>
+    me.role === "SUPER_ADMIN" || ROLE_RANK[role] < ROLE_RANK[me.role];
+  const grantableRoles = ROLES.filter(canManage);
+
+  const run = async (id: string, action: () => Promise<void>) => {
+    setBusyId(id);
+    setError(null);
+    try {
+      await action();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const changeRole = (target: User, role: Role) =>
+    run(target.id, async () => {
+      const updated = await api.updateUser(target.id, { role });
+      setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+    });
+
+  const remove = (target: User) => {
+    if (!window.confirm(`Delete ${target.email}? This cannot be undone.`)) return;
+    run(target.id, async () => {
+      await api.deleteUser(target.id);
+      setUsers((prev) => prev.filter((u) => u.id !== target.id));
+    });
+  };
+
+  return (
+    <>
+      <div className="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-white mb-2">Users & Roles</h1>
+          <p className="text-slate-400">Invite teammates and decide what they can change.</p>
+        </div>
+        {!isAdding && (
+          <button
+            onClick={() => setIsAdding(true)}
+            className="bg-electric-blue/20 hover:bg-electric-blue/30 text-electric-blue border border-electric-blue/50 font-medium px-4 py-2 rounded-lg transition-colors text-sm"
+          >
+            + Add User
+          </button>
+        )}
+      </div>
+
+      <div className="mb-6">
+        <FormError message={error} />
+      </div>
+
+      {isAdding && (
+        <NewUserForm
+          roles={grantableRoles}
+          onCancel={() => setIsAdding(false)}
+          onCreated={(created) => {
+            setUsers((prev) => [...prev, created]);
+            setIsAdding(false);
+          }}
+        />
+      )}
+
+      <div className="glass-card overflow-hidden">
+        <table className="w-full text-left border-collapse">
+          <thead>
+            <tr className="border-b border-white/5 bg-white/[0.02]">
+              <th className="py-4 px-6 font-semibold text-slate-300 text-sm">User</th>
+              <th className="py-4 px-6 font-semibold text-slate-300 text-sm">Role</th>
+              <th className="py-4 px-6 font-semibold text-slate-300 text-sm">Joined</th>
+              <th className="py-4 px-6" />
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-white/5">
+            {isLoading ? (
+              <tr>
+                <td colSpan={4} className="py-10 text-center text-slate-500">Loading users...</td>
+              </tr>
+            ) : (
+              users.map((user) => {
+                const isMe = user.id === me.id;
+                const editable = !isMe && canManage(user.role);
+                const busy = busyId === user.id;
+                return (
+                  <tr key={user.id} className="hover:bg-white/[0.02] transition-colors">
+                    <td className="py-4 px-6">
+                      <p className="font-medium text-slate-200">
+                        {user.name ?? "—"} {isMe && <span className="text-xs text-electric-blue ml-1">(you)</span>}
+                      </p>
+                      <p className="text-sm text-slate-400">{user.email}</p>
+                    </td>
+                    <td className="py-4 px-6">
+                      {editable ? (
+                        <select
+                          aria-label={`Role for ${user.email}`}
+                          value={user.role}
+                          disabled={busy}
+                          onChange={(e) => changeRole(user, e.target.value as Role)}
+                          className="bg-navy-800 border border-white/10 text-slate-200 text-sm rounded-lg px-3 py-1.5 focus:outline-none focus:border-electric-blue/50"
+                        >
+                          {grantableRoles.map((role) => (
+                            <option key={role} value={role}>{ROLE_LABEL[role]}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span className="text-sm text-slate-300">{ROLE_LABEL[user.role]}</span>
+                      )}
+                    </td>
+                    <td className="py-4 px-6 text-sm text-slate-400">{formatTimeAgo(user.createdAt)}</td>
+                    <td className="py-4 px-6 text-right">
+                      {editable && (
+                        <button
+                          onClick={() => remove(user)}
+                          disabled={busy}
+                          className="text-sm font-medium px-3 py-1.5 rounded-lg border border-red-500/30 text-red-400 hover:bg-red-500/10 transition-colors disabled:opacity-50"
+                        >
+                          Delete
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+function NewUserForm({
+  roles,
+  onCreated,
+  onCancel,
+}: {
+  roles: Role[];
+  onCreated: (user: User) => void;
+  onCancel: () => void;
+}) {
+  const [email, setEmail] = useState("");
+  const [name, setName] = useState("");
+  const [password, setPassword] = useState("");
+  const [role, setRole] = useState<Role>("MEMBER");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      onCreated(await api.createUser({ email, name: name.trim() || undefined, password, role }));
+    } catch (err) {
+      setError(errorMessage(err));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="glass-card mb-6 p-5 space-y-4">
+      <h3 className="font-medium text-slate-200">New user</h3>
+      <FormError message={error} />
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <Field label="Email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+        <Field label="Name" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
+        <Field
+          label="Initial password"
+          type="password"
+          autoComplete="new-password"
+          required
+          minLength={8}
+          maxLength={128}
+          hint="Share it securely; they can't change it yet."
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+        <label className="block">
+          <span className="block text-xs font-medium text-slate-300 mb-1.5">Role</span>
+          <select
+            value={role}
+            onChange={(e) => setRole(e.target.value as Role)}
+            className="w-full bg-navy-800 border border-white/10 rounded-lg px-3 py-2.5 text-sm text-slate-200 focus:outline-none focus:border-electric-blue/50"
+          >
+            {roles.map((r) => (
+              <option key={r} value={r}>{ROLE_LABEL[r]}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="flex gap-3 justify-end">
+        <button type="button" onClick={onCancel} className="text-slate-400 hover:text-white px-4 py-2 text-sm font-medium">
+          Cancel
+        </button>
+        <button
+          type="submit"
+          disabled={busy}
+          className="bg-electric-blue hover:bg-blue-500 text-white px-5 py-2 text-sm font-medium rounded-lg transition-colors disabled:opacity-50"
+        >
+          {busy ? "Creating..." : "Create user"}
+        </button>
+      </div>
+    </form>
+  );
+}

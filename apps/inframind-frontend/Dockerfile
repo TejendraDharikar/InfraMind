@@ -17,7 +17,8 @@ RUN yarn install --frozen-lockfile
 COPY . .
 
 # Build frontend
-RUN yarn workspace inframind-frontend build
+# Build the shared contract, then the frontend
+RUN yarn nx run inframind-frontend:build
 
 EXPOSE 3000
 CMD ["yarn", "workspace", "inframind-frontend", "start"]
