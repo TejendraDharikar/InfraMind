@@ -1,6 +1,7 @@
 import type { AppRouteImplementation } from '@ts-rest/express';
 import type { inframindContract } from '@inframind/contract';
 import prisma from '../db';
+import { currentUser } from '../middleware/auth';
 import { emit } from '../socket';
 import { created, list, notFound, ok, serialize } from './helpers';
 
@@ -55,6 +56,7 @@ export const createAlert: AppRouteImplementation<C['createAlert']> = async ({
 };
 
 export const updateAlert: AppRouteImplementation<C['updateAlert']> = async ({
+  req,
   params,
   body,
 }) => {
@@ -66,7 +68,8 @@ export const updateAlert: AppRouteImplementation<C['updateAlert']> = async ({
         : null;
   const alert = await prisma.alert.update({
     where: { id: params.id },
-    data: { ...body, resolvedAt },
+    // userId records who last handled the alert
+    data: { ...body, resolvedAt, userId: currentUser(req).id },
     include: { server: true },
   });
   emit('alert_updated', serialize(alert));

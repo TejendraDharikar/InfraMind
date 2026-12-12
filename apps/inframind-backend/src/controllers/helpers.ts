@@ -34,6 +34,11 @@ export const list = <T>(
   },
 });
 
+export const forbidden = (error: string) => ({
+  status: 403 as const,
+  body: { success: false as const, error },
+});
+
 export const notFound = (what: string) => ({
   status: 404 as const,
   body: { success: false as const, error: `${what} not found` },

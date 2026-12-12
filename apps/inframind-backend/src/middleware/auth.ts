@@ -1,0 +1,78 @@
+import type { NextFunction, Request, Response } from 'express';
+import type { User } from '@prisma/client';
+import { hasRole, type RouteAccess } from '@inframind/contract';
+import prisma from '../db';
+import { SESSION_COOKIE, verifySession } from '../services/auth';
+
+export type SessionUser = Omit<User, 'passwordHash'>;
+
+declare global {
+  // eslint-disable-next-line @typescript-eslint/no-namespace
+  namespace Express {
+    interface Request {
+      user?: SessionUser;
+    }
+  }
+}
+
+/** Loads the user for a session token, or null if invalid or the user is gone. */
+export const userFromToken = async (token: string | undefined) => {
+  const userId = token ? verifySession(token) : null;
+  if (!userId) return null;
+  return prisma.user.findUnique({ where: { id: userId } });
+};
+
+/**
+ * Attaches `req.user` when the request carries a valid session cookie.
+ * Never rejects: `authorize` decides what each route needs.
+ */
+export const authenticate = async (
+  req: Request,
+  _res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const user = await userFromToken(req.cookies?.[SESSION_COOKIE]);
+    if (user) req.user = user;
+    next();
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
+ * Enforces the `RouteAccess` metadata declared on each contract route.
+ * Runs as ts-rest global middleware, so it sees which route matched.
+ */
+export const authorize = (
+  // Structural types: ts-rest's per-route Request/Response generics differ for
+  // every contract, and this only needs the matched route and the user.
+  req: { user?: SessionUser; tsRestRoute: object },
+  res: { status(code: number): { json(body: unknown): unknown } },
+  next: NextFunction,
+) => {
+  const { metadata } = req.tsRestRoute as { metadata?: RouteAccess };
+  const rule = metadata ?? {};
+  if (rule.public) return next();
+
+  if (!req.user) {
+    res.status(401).json({ success: false, error: 'Authentication required' });
+    return;
+  }
+  if (rule.minRole && !hasRole(req.user.role, rule.minRole)) {
+    res.status(403).json({
+      success: false,
+      error: `Requires the ${rule.minRole} role or higher`,
+    });
+    return;
+  }
+  next();
+};
+
+/** The signed-in user inside a handler whose route is not public. */
+export const currentUser = (req: Request): SessionUser => {
+  if (!req.user) {
+    throw new Error('currentUser() called on an unauthenticated route');
+  }
+  return req.user;
+};

@@ -12,10 +12,9 @@ export const ProjectSchema = z.object({
 
 export type TProjectSchema = z.infer<typeof ProjectSchema>;
 
-// ownerId moves to the authenticated user once auth lands (Phase 2).
+// The owner is always the signed-in user.
 export const CreateProjectBodySchema = z.object({
-  name: z.string().min(1),
-  ownerId: z.string(),
+  name: z.string().trim().min(1).max(100),
 });
 
 export type TCreateProjectBodySchema = z.infer<typeof CreateProjectBodySchema>;

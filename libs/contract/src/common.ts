@@ -1,4 +1,5 @@
 import z from "zod";
+import type { TRole } from "./enums";
 
 /** Every error response: `{ success: false, error, details? }`. */
 export const ErrorSchema = z.object({
@@ -18,10 +19,28 @@ export type SuccessSchema = z.infer<typeof SuccessSchema>;
 /** Responses every route may return. Pass as `commonResponses` to `c.router`. */
 export const commonErrorResponses = {
   400: ErrorSchema,
+  401: ErrorSchema,
+  403: ErrorSchema,
   404: ErrorSchema,
   409: ErrorSchema,
+  429: ErrorSchema,
   500: ErrorSchema,
 } as const;
+
+/**
+ * Who may call a route, set as ts-rest `metadata` on a route or a whole router.
+ * Routes without metadata require a signed-in user of any role.
+ *   { public: true }      no session needed
+ *   { minRole: "ADMIN" }  signed in with at least this role
+ */
+export type RouteAccess = { public?: true; minRole?: TRole };
+
+export const access = <T extends RouteAccess>(rule: T) => rule;
+
+export const MessageResponseSchema = z.object({
+  success: z.literal(true),
+  message: z.string(),
+});
 
 /** Timestamps travel as ISO-8601 strings. */
 export const DateTimeSchema = z.string();

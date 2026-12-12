@@ -1,9 +1,20 @@
 import type { AppRouteImplementation } from '@ts-rest/express';
-import type { projectsContract } from '@inframind/contract';
+import { hasRole, type projectsContract } from '@inframind/contract';
 import prisma from '../db';
-import { created, list, notFound, ok } from './helpers';
+import { currentUser, type SessionUser } from '../middleware/auth';
+import { created, forbidden, list, notFound, ok } from './helpers';
 
 type C = typeof projectsContract;
+
+/** Owners manage their projects; ADMIN and above manage all of them. */
+const findManageable = async (actor: SessionUser, id: string) => {
+  const project = await prisma.project.findUnique({ where: { id } });
+  if (!project) return notFound('Project');
+  if (project.ownerId !== actor.id && !hasRole(actor.role, 'ADMIN')) {
+    return forbidden('Only the project owner or an admin can do that');
+  }
+  return null;
+};
 
 export const getProjects: AppRouteImplementation<C['getProjects']> = async () =>
   list(
@@ -25,14 +36,27 @@ export const getProjectById: AppRouteImplementation<
 
 export const createProject: AppRouteImplementation<
   C['createProject']
-> = async ({ body }) => created(await prisma.project.create({ data: body }));
+> = async ({ req, body }) =>
+  created(
+    await prisma.project.create({
+      data: { name: body.name, ownerId: currentUser(req).id },
+    }),
+  );
 
 export const updateProject: AppRouteImplementation<
   C['updateProject']
-> = async ({ params, body }) =>
-  ok(await prisma.project.update({ where: { id: params.id }, data: body }));
+> = async ({ req, params, body }) => {
+  const denied = await findManageable(currentUser(req), params.id);
+  if (denied) return denied;
+  return ok(
+    await prisma.project.update({ where: { id: params.id }, data: body }),
+  );
+};
 
 export const deleteProject: AppRouteImplementation<
   C['deleteProject']
-> = async ({ params }) =>
-  ok(await prisma.project.delete({ where: { id: params.id } }));
+> = async ({ req, params }) => {
+  const denied = await findManageable(currentUser(req), params.id);
+  if (denied) return denied;
+  return ok(await prisma.project.delete({ where: { id: params.id } }));
+};

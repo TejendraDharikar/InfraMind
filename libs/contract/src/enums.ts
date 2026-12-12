@@ -17,3 +17,15 @@ export type TAlertSeverity = z.infer<typeof AlertSeveritySchema>;
 
 export const AlertStatusSchema = z.enum(["OPEN", "ACKNOWLEDGED", "RESOLVED"]);
 export type TAlertStatus = z.infer<typeof AlertStatusSchema>;
+
+/** Higher rank = more privilege. */
+export const ROLE_RANK: Record<TRole, number> = {
+  VIEWER: 0,
+  MEMBER: 1,
+  ADMIN: 2,
+  SUPER_ADMIN: 3,
+};
+
+/** True when `role` is at least `minRole`. */
+export const hasRole = (role: TRole, minRole: TRole) =>
+  ROLE_RANK[role] >= ROLE_RANK[minRole];

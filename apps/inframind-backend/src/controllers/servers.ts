@@ -1,6 +1,7 @@
 import type { AppRouteImplementation } from '@ts-rest/express';
 import type { inframindContract } from '@inframind/contract';
 import prisma from '../db';
+import { currentUser } from '../middleware/auth';
 import { emit } from '../socket';
 import { created, list, notFound, ok, serialize } from './helpers';
 
@@ -37,8 +38,14 @@ export const getServerById: AppRouteImplementation<
 };
 
 export const createServer: AppRouteImplementation<C['createServer']> = async ({
+  req,
   body,
-}) => created(await prisma.server.create({ data: body }));
+}) =>
+  created(
+    await prisma.server.create({
+      data: { ...body, userId: currentUser(req).id },
+    }),
+  );
 
 export const updateServer: AppRouteImplementation<C['updateServer']> = async ({
   params,

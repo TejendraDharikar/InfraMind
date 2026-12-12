@@ -1,12 +1,25 @@
-import supertest from 'supertest';
-import { buildApp, fixtures, ISO, prismaError, prismaMock } from './support';
+import {
+  accounts,
+  buildApp,
+  clientFor,
+  fixtures,
+  ISO,
+  prismaError,
+  prismaMock,
+  useUserDirectory,
+} from './support';
 
 jest.mock('../db', () => ({
   __esModule: true,
   default: jest.requireActual('./support').prismaMock,
 }));
 
-const api = supertest(buildApp());
+const app = buildApp();
+const api = clientFor(app, accounts.member);
+const asAdmin = clientFor(app, accounts.admin);
+const asViewer = clientFor(app, accounts.viewer);
+
+beforeEach(() => useUserDirectory());
 const { server, metric, alert, webhook } = fixtures;
 
 describe('servers', () => {
@@ -57,7 +70,12 @@ describe('servers', () => {
       .send({ name: 'web-prod-01', hostName: '10.0.1.10' })
       .expect(201);
     expect(prismaMock.server.create).toHaveBeenCalledWith({
-      data: { name: 'web-prod-01', hostName: '10.0.1.10', status: 'ONLINE' },
+      data: {
+        name: 'web-prod-01',
+        hostName: '10.0.1.10',
+        status: 'ONLINE',
+        userId: 'member',
+      },
     });
   });
 
@@ -256,13 +274,13 @@ describe('alerts', () => {
 describe('webhooks', () => {
   it('lists webhooks', async () => {
     prismaMock.webhook.findMany.mockResolvedValue([webhook]);
-    const res = await api.get('/api/webhooks').expect(200);
+    const res = await asAdmin.get('/api/webhooks').expect(200);
     expect(res.body.data[0].url).toBe(webhook.url);
   });
 
   it('creates a webhook, active by default', async () => {
     prismaMock.webhook.create.mockResolvedValue(webhook);
-    await api
+    await asAdmin
       .post('/api/webhooks')
       .send({ name: 'Slack', url: webhook.url, events: 'all' })
       .expect(201);
@@ -270,7 +288,7 @@ describe('webhooks', () => {
   });
 
   it('rejects an invalid URL', async () => {
-    await api
+    await asAdmin
       .post('/api/webhooks')
       .send({ name: 'Bad', url: 'nope', events: 'all' })
       .expect(400);
@@ -284,19 +302,19 @@ describe('webhooks', () => {
     prismaMock.webhook.findUnique.mockResolvedValue(webhook);
     prismaMock.webhook.delete.mockResolvedValue(webhook);
 
-    await api.put('/api/webhooks/w1').send({ name: 'Ops' }).expect(200);
-    const res = await api.put('/api/webhooks/w1/toggle').expect(200);
+    await asAdmin.put('/api/webhooks/w1').send({ name: 'Ops' }).expect(200);
+    const res = await asAdmin.put('/api/webhooks/w1/toggle').expect(200);
     expect(res.body.data.isActive).toBe(false);
     expect(prismaMock.webhook.update).toHaveBeenLastCalledWith({
       where: { id: 'w1' },
       data: { isActive: false },
     });
-    await api.delete('/api/webhooks/w1').expect(200);
+    await asAdmin.delete('/api/webhooks/w1').expect(200);
   });
 
   it('returns 404 when toggling an unknown webhook', async () => {
     prismaMock.webhook.findUnique.mockResolvedValue(null);
-    await api.put('/api/webhooks/nope/toggle').expect(404);
+    await asAdmin.put('/api/webhooks/nope/toggle').expect(404);
   });
 });
 
@@ -343,7 +361,7 @@ describe('errors', () => {
   it('turns unexpected failures into a 500 in the error shape', async () => {
     jest.spyOn(console, 'error').mockImplementation(() => undefined);
     prismaMock.webhook.findMany.mockRejectedValue(new Error('db down'));
-    const res = await api.get('/api/webhooks').expect(500);
+    const res = await asAdmin.get('/api/webhooks').expect(500);
     expect(res.body).toEqual({
       success: false,
       error: 'Internal server error',
@@ -353,5 +371,69 @@ describe('errors', () => {
   it('maps a missing record on delete to 404', async () => {
     prismaMock.alert.delete.mockRejectedValue(prismaError('P2025'));
     await api.delete('/api/alerts/nope').expect(404);
+  });
+});
+
+describe('access control', () => {
+  it('requires a session for every infrastructure route', async () => {
+    const anonymous = clientFor(app);
+    for (const path of [
+      '/api/servers',
+      '/api/metrics',
+      '/api/alerts',
+      '/api/dashboard/summary',
+    ]) {
+      const res = await anonymous.get(path).expect(401);
+      expect(res.body).toEqual({
+        success: false,
+        error: 'Authentication required',
+      });
+    }
+  });
+
+  it('rejects a forged session cookie', async () => {
+    await clientFor(app)
+      .get('/api/servers')
+      .set('Cookie', 'inframind_session=not-a-real-token')
+      .expect(401);
+  });
+
+  it('rejects a session whose user no longer exists', async () => {
+    await clientFor(app, { id: 'deleted-user' })
+      .get('/api/servers')
+      .expect(401);
+  });
+
+  it('lets VIEWER read but not write', async () => {
+    prismaMock.server.findMany.mockResolvedValue([]);
+    prismaMock.server.count.mockResolvedValue(0);
+    await asViewer.get('/api/servers').expect(200);
+
+    const res = await asViewer
+      .post('/api/servers')
+      .send({ name: 'x', hostName: 'y' })
+      .expect(403);
+    expect(res.body.error).toBe('Requires the MEMBER role or higher');
+    await asViewer
+      .put('/api/alerts/a1')
+      .send({ status: 'RESOLVED' })
+      .expect(403);
+    expect(prismaMock.server.create).not.toHaveBeenCalled();
+  });
+
+  it('keeps webhooks (whose URLs are secrets) to ADMIN', async () => {
+    await api.get('/api/webhooks').expect(403);
+    await api
+      .post('/api/webhooks')
+      .send({ name: 'x', url: 'https://example.com', events: 'all' })
+      .expect(403);
+  });
+
+  it('maps a server pointing at an unknown project to 400', async () => {
+    prismaMock.server.create.mockRejectedValue(prismaError('P2003'));
+    await api
+      .post('/api/servers')
+      .send({ name: 'x', hostName: 'y', projectId: 'ghost' })
+      .expect(400);
   });
 });

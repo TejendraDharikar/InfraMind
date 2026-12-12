@@ -1,5 +1,5 @@
 import { initContract } from "@ts-rest/core";
-import { commonErrorResponses } from "../common";
+import { access, commonErrorResponses } from "../common";
 import {
   CreateSubscriptionBodySchema,
   SubscriptionResponseSchema,
@@ -30,5 +30,8 @@ export const subscriptionsContract = c.router(
       summary: "Cancel a subscription (sets status CANCELLED and endsAt now)",
     },
   },
-  { commonResponses: commonErrorResponses },
+  {
+    commonResponses: commonErrorResponses,
+    metadata: access({ minRole: "ADMIN" }),
+  },
 );

@@ -1,4 +1,6 @@
+import { randomBytes } from 'crypto';
 import prisma from './db';
+import { hashPassword } from './services/password';
 
 /**
  * Seed script — populates the database with demo data
@@ -13,6 +15,32 @@ async function main() {
   await prisma.metric.deleteMany();
   await prisma.server.deleteMany();
   console.log('  ✓ Cleared existing data');
+
+  // Bootstrap a SUPER_ADMIN (users are kept between seeds).
+  const adminEmail = (
+    process.env.SEED_ADMIN_EMAIL ?? 'admin@inframind.local'
+  ).toLowerCase();
+  const existingAdmin = await prisma.user.findUnique({
+    where: { email: adminEmail },
+  });
+  if (existingAdmin) {
+    console.log(`  ✓ Admin ${adminEmail} already exists`);
+  } else {
+    const password =
+      process.env.SEED_ADMIN_PASSWORD ?? randomBytes(12).toString('base64url');
+    await prisma.user.create({
+      data: {
+        email: adminEmail,
+        name: 'Admin',
+        role: 'SUPER_ADMIN',
+        passwordHash: await hashPassword(password),
+      },
+    });
+    console.log(`  ✓ Created SUPER_ADMIN ${adminEmail}`);
+    if (!process.env.SEED_ADMIN_PASSWORD) {
+      console.log(`    password: ${password}  (shown once — change it)`);
+    }
+  }
 
   // Create demo servers
   const servers = await Promise.all([

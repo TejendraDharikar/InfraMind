@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import { env } from './config/env'; // first: validates configuration
 import http from 'http';
 import cors from 'cors';
 import express, { Express, Request, RequestHandler, Response } from 'express';
@@ -8,13 +8,16 @@ import router from './router';
 import { initSocket } from './socket';
 import { buildOpenApiDocument } from './config/openapi';
 
-const port = Number(process.env.PORT) || 5000;
-const frontendOrigin = process.env.FRONTEND_ORIGIN || 'http://localhost:3000';
+const port = env.port;
+const frontendOrigin = env.frontendOrigin;
 
 const app: Express = express();
 const httpServer = http.createServer(app);
 initSocket(httpServer, frontendOrigin);
 
+// Trust X-Forwarded-For only from a proxy on this machine (the Next.js dev
+// rewrite), so rate limits see real client IPs. Override with TRUST_PROXY.
+app.set('trust proxy', process.env.TRUST_PROXY ?? 'loopback');
 app.use(cors({ origin: frontendOrigin, credentials: true }));
 app.use(express.json());
 

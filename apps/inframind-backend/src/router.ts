@@ -1,4 +1,6 @@
 import express, { ErrorRequestHandler, Response, Router } from 'express';
+import cookieParser from 'cookie-parser';
+import { rateLimit } from 'express-rate-limit';
 import {
   createExpressEndpoints,
   initServer,
@@ -6,7 +8,9 @@ import {
 } from '@ts-rest/express';
 import { Prisma } from '@prisma/client';
 import { contract } from '@inframind/contract';
+import { authenticate, authorize } from './middleware/auth';
 import * as alerts from './controllers/alerts';
+import * as auth from './controllers/auth';
 import * as dashboard from './controllers/dashboard';
 import * as metrics from './controllers/metrics';
 import * as projects from './controllers/projects';
@@ -18,9 +22,17 @@ import * as webhooks from './controllers/webhooks';
 /**
  * Implements the shared contract from @inframind/contract.
  * Every route is declared there; this file only wires controllers to it.
- * The `authentication` and `client` sub-contracts arrive with auth (Phase 2).
+ * Who may call each route is declared there too, as route metadata.
+ * The `client` sub-contract (OTP registration draft) is not served yet.
  */
 const s = initServer();
+
+const authRouter = s.router(contract.authentication, {
+  register: auth.register,
+  login: auth.login,
+  logout: auth.logout,
+  me: auth.me,
+});
 
 const inframindRouter = s.router(contract.inframind, {
   getServers: servers.getServers,
@@ -92,6 +104,8 @@ const onValidationError = (
 
 const endpointOptions = {
   logInitialization: false,
+  // Enforces each route's access metadata (public / signed in / minRole).
+  globalMiddleware: [authorize],
   // Reject (500) any response that drifts from the contract, and strip
   // fields the contract does not declare.
   responseValidation: true,
@@ -114,10 +128,10 @@ const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
           details: err.meta?.target,
         });
         return;
-      case 'P2003': // foreign key points nowhere
+      case 'P2003': // foreign key constraint
         res.status(400).json({
           success: false,
-          error: 'Referenced record does not exist',
+          error: 'This would break a link to a related record',
           details: err.meta?.field_name,
         });
         return;
@@ -127,7 +141,32 @@ const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   res.status(500).json({ success: false, error: 'Internal server error' });
 };
 
+/** Slows down password guessing: 20 attempts per 15 minutes per client IP. */
+const authRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: Number(process.env.AUTH_RATE_LIMIT) || 20,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  handler: (_req, res) => {
+    res.status(429).json({
+      success: false,
+      error: 'Too many attempts, please try again later',
+    });
+  },
+});
+
 const router: Router = express.Router();
+
+router.use(cookieParser());
+router.use(authenticate);
+router.use(['/auth/login', '/auth/register'], authRateLimit);
+
+createExpressEndpoints(
+  contract.authentication,
+  authRouter,
+  router,
+  endpointOptions,
+);
 
 createExpressEndpoints(
   contract.inframind,

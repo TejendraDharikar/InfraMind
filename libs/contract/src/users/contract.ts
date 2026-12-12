@@ -1,5 +1,5 @@
 import { initContract } from "@ts-rest/core";
-import { commonErrorResponses } from "../common";
+import { access, commonErrorResponses } from "../common";
 import {
   CreateUserBodySchema,
   UpdateUserBodySchema,
@@ -44,5 +44,8 @@ export const usersContract = c.router(
       summary: "Delete a user",
     },
   },
-  { commonResponses: commonErrorResponses },
+  {
+    commonResponses: commonErrorResponses,
+    metadata: access({ minRole: "ADMIN" }),
+  },
 );

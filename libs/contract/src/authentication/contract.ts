@@ -1,18 +1,45 @@
 import { initContract } from "@ts-rest/core";
-import { ErrorSchema } from "../common";
-import { UserAndAdminDataSchema } from "./schema";
+import { access, commonErrorResponses, MessageResponseSchema } from "../common";
+import {
+  LoginBodySchema,
+  RegisterBodySchema,
+  SessionResponseSchema,
+} from "./schema";
 
 const c = initContract();
 
-export const authenticationContract = c.router({
-  getUserAndAdminData: {
-    method: "GET",
-    path: "/userAndAdmin",
-    responses: {
-      200: UserAndAdminDataSchema,
-      404: ErrorSchema,
-      500: ErrorSchema,
+export const authenticationContract = c.router(
+  {
+    register: {
+      method: "POST",
+      path: "/auth/register",
+      body: RegisterBodySchema,
+      responses: { 201: SessionResponseSchema },
+      metadata: access({ public: true }),
+      summary: "Create a MEMBER account and start a session",
     },
-    summary: "Get user and admin data",
+    login: {
+      method: "POST",
+      path: "/auth/login",
+      body: LoginBodySchema,
+      responses: { 200: SessionResponseSchema },
+      metadata: access({ public: true }),
+      summary: "Start a session (sets the session cookie)",
+    },
+    logout: {
+      method: "POST",
+      path: "/auth/logout",
+      body: c.noBody(),
+      responses: { 200: MessageResponseSchema },
+      metadata: access({ public: true }),
+      summary: "End the session (clears the session cookie)",
+    },
+    me: {
+      method: "GET",
+      path: "/auth/me",
+      responses: { 200: SessionResponseSchema },
+      summary: "The signed-in user",
+    },
   },
-});
+  { commonResponses: commonErrorResponses },
+);

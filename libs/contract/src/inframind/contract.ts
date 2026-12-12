@@ -1,5 +1,5 @@
 import { initContract } from "@ts-rest/core";
-import { commonErrorResponses } from "../common";
+import { access, commonErrorResponses } from "../common";
 import {
   AlertResponseSchema,
   AlertsListResponseSchema,
@@ -46,6 +46,7 @@ export const inframindContract = c.router(
     },
     createServer: {
       method: "POST",
+      metadata: access({ minRole: "MEMBER" }),
       path: "/servers",
       body: CreateServerBodySchema,
       responses: { 201: ServerResponseSchema },
@@ -53,6 +54,7 @@ export const inframindContract = c.router(
     },
     updateServer: {
       method: "PUT",
+      metadata: access({ minRole: "MEMBER" }),
       path: "/servers/:id",
       body: UpdateServerBodySchema,
       responses: { 200: ServerResponseSchema },
@@ -60,6 +62,7 @@ export const inframindContract = c.router(
     },
     deleteServer: {
       method: "DELETE",
+      metadata: access({ minRole: "MEMBER" }),
       path: "/servers/:id",
       responses: { 200: ServerResponseSchema },
       summary: "Delete a server and its metrics and alerts",
@@ -83,6 +86,7 @@ export const inframindContract = c.router(
     },
     createMetric: {
       method: "POST",
+      metadata: access({ minRole: "MEMBER" }),
       path: "/metrics",
       body: CreateMetricBodySchema,
       responses: { 201: CreateMetricResponseSchema },
@@ -114,6 +118,7 @@ export const inframindContract = c.router(
     },
     createAlert: {
       method: "POST",
+      metadata: access({ minRole: "MEMBER" }),
       path: "/alerts",
       body: CreateAlertBodySchema,
       responses: { 201: AlertResponseSchema },
@@ -121,6 +126,7 @@ export const inframindContract = c.router(
     },
     updateAlert: {
       method: "PUT",
+      metadata: access({ minRole: "MEMBER" }),
       path: "/alerts/:id",
       body: UpdateAlertBodySchema,
       responses: { 200: AlertResponseSchema },
@@ -128,6 +134,7 @@ export const inframindContract = c.router(
     },
     deleteAlert: {
       method: "DELETE",
+      metadata: access({ minRole: "MEMBER" }),
       path: "/alerts/:id",
       responses: { 200: AlertResponseSchema },
       summary: "Delete an alert",
@@ -140,10 +147,12 @@ export const inframindContract = c.router(
       method: "GET",
       path: "/webhooks",
       responses: { 200: WebhooksListResponseSchema },
+      metadata: access({ minRole: "ADMIN" }),
       summary: "List webhooks",
     },
     createWebhook: {
       method: "POST",
+      metadata: access({ minRole: "ADMIN" }),
       path: "/webhooks",
       body: CreateWebhookBodySchema,
       responses: { 201: WebhookResponseSchema },
@@ -151,6 +160,7 @@ export const inframindContract = c.router(
     },
     updateWebhook: {
       method: "PUT",
+      metadata: access({ minRole: "ADMIN" }),
       path: "/webhooks/:id",
       body: UpdateWebhookBodySchema,
       responses: { 200: WebhookResponseSchema },
@@ -158,6 +168,7 @@ export const inframindContract = c.router(
     },
     toggleWebhook: {
       method: "PUT",
+      metadata: access({ minRole: "ADMIN" }),
       path: "/webhooks/:id/toggle",
       body: c.noBody(),
       responses: { 200: WebhookResponseSchema },
@@ -165,6 +176,7 @@ export const inframindContract = c.router(
     },
     deleteWebhook: {
       method: "DELETE",
+      metadata: access({ minRole: "ADMIN" }),
       path: "/webhooks/:id",
       responses: { 200: WebhookResponseSchema },
       summary: "Delete a webhook",

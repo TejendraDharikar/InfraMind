@@ -1,5 +1,6 @@
-import express from 'express';
-import { Prisma } from '@prisma/client';
+import express, { type Express } from 'express';
+import supertest from 'supertest';
+import { Prisma, type Role } from '@prisma/client';
 
 const model = () => ({
   findMany: jest.fn(),
@@ -30,6 +31,58 @@ export const buildApp = () => {
   app.use(express.json());
   app.use('/api', router);
   return app;
+};
+
+// ------------------------------------------------------------------ sessions
+
+const joined = new Date('2026-11-01T00:00:00.000Z');
+const account = (id: string, role: Role) => ({
+  id,
+  email: `${id}@inframind.io`,
+  name: id,
+  role,
+  createdAt: joined,
+});
+
+/** One signed-in user per role. */
+export const accounts = {
+  superAdmin: account('super', 'SUPER_ADMIN'),
+  admin: account('admin', 'ADMIN'),
+  member: account('member', 'MEMBER'),
+  viewer: account('viewer', 'VIEWER'),
+};
+
+type Account = ReturnType<typeof account> & { passwordHash?: string };
+
+/**
+ * Makes prisma.user.findUnique answer from `accounts` plus `extra`, by id or
+ * email. Session lookups and controller lookups both go through it.
+ * Call in beforeEach: jest resets mock implementations between tests.
+ */
+export const useUserDirectory = (...extra: Account[]) => {
+  // `extra` first, so it can stand in for a default account (e.g. with a password).
+  const directory: Account[] = [...extra, ...Object.values(accounts)];
+  prismaMock.user.findUnique.mockImplementation(
+    async ({ where }: { where: { id?: string; email?: string } }) =>
+      directory.find(
+        (u) =>
+          (where.id !== undefined && u.id === where.id) ||
+          (where.email !== undefined && u.email === where.email),
+      ) ?? null,
+  );
+};
+
+export const sessionCookie = (userId: string) => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { SESSION_COOKIE, signSession } = require('../services/auth');
+  return `${SESSION_COOKIE}=${signSession(userId)}`;
+};
+
+/** A supertest client, signed in as `user` when given. */
+export const clientFor = (app: Express, user?: { id: string }) => {
+  const agent = supertest.agent(app);
+  if (user) agent.set('Cookie', sessionCookie(user.id));
+  return agent;
 };
 
 export const prismaError = (code: string, meta?: Record<string, unknown>) =>
