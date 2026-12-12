@@ -17,16 +17,16 @@ async function main() {
   // Create demo servers
   const servers = await Promise.all([
     prisma.server.create({
-      data: { name: 'web-prod-01', hostName: '10.0.1.10', status: 'stable' },
+      data: { name: 'web-prod-01', hostName: '10.0.1.10', status: 'ONLINE' },
     }),
     prisma.server.create({
-      data: { name: 'api-prod-01', hostName: '10.0.1.20', status: 'stable' },
+      data: { name: 'api-prod-01', hostName: '10.0.1.20', status: 'ONLINE' },
     }),
     prisma.server.create({
-      data: { name: 'db-primary', hostName: '10.0.2.10', status: 'unhealthy' },
+      data: { name: 'db-primary', hostName: '10.0.2.10', status: 'DEGRADED' },
     }),
     prisma.server.create({
-      data: { name: 'cache-redis-01', hostName: '10.0.3.10', status: 'stable' },
+      data: { name: 'cache-redis-01', hostName: '10.0.3.10', status: 'ONLINE' },
     }),
   ]);
   console.log(`  ✓ Created ${servers.length} servers`);
@@ -109,8 +109,8 @@ async function main() {
         type: 'cpu',
         message:
           '🔴 Critical: CPU usage at 92.3% on db-primary. Immediate action recommended — consider scaling resources or investigating runaway processes.',
-        severity: 'critical',
-        status: 'open',
+        severity: 'CRITICAL',
+        status: 'OPEN',
       },
     }),
     prisma.alert.create({
@@ -119,8 +119,8 @@ async function main() {
         type: 'memory',
         message:
           '🔴 Critical: Memory usage at 88.7% on db-primary. Risk of OOM kills. Review memory allocation.',
-        severity: 'critical',
-        status: 'open',
+        severity: 'CRITICAL',
+        status: 'OPEN',
       },
     }),
     prisma.alert.create({
@@ -129,8 +129,8 @@ async function main() {
         type: 'anomaly',
         message:
           '🧠 AI Insight: 3 metrics elevated simultaneously on db-primary. This pattern suggests a resource contention issue — consider reviewing active workloads.',
-        severity: 'critical',
-        status: 'open',
+        severity: 'CRITICAL',
+        status: 'OPEN',
       },
     }),
     prisma.alert.create({
@@ -139,8 +139,8 @@ async function main() {
         type: 'cpu',
         message:
           '⚠️ Warning: CPU usage at 73.5% on web-prod-01. Monitor closely — may require attention if trend continues.',
-        severity: 'warning',
-        status: 'open',
+        severity: 'WARNING',
+        status: 'OPEN',
       },
     }),
     prisma.alert.create({
@@ -149,8 +149,8 @@ async function main() {
         type: 'network',
         message:
           '⚠️ Warning: Unusual network traffic pattern detected on api-prod-01. Review recent deployment changes.',
-        severity: 'warning',
-        status: 'acknowledged',
+        severity: 'WARNING',
+        status: 'ACKNOWLEDGED',
       },
     }),
     prisma.alert.create({
@@ -159,8 +159,8 @@ async function main() {
         type: 'disk',
         message:
           '⚠️ Warning: Disk usage at 78.2% on web-prod-01. Consider cleaning old logs and temporary files.',
-        severity: 'warning',
-        status: 'open',
+        severity: 'WARNING',
+        status: 'OPEN',
       },
     }),
     prisma.alert.create({
@@ -169,8 +169,8 @@ async function main() {
         type: 'cpu',
         message:
           '✅ Resolved: CPU spike on api-prod-01 has normalized after auto-scaling event.',
-        severity: 'info',
-        status: 'resolved',
+        severity: 'INFO',
+        status: 'RESOLVED',
         resolvedAt: new Date(now.getTime() - 2 * 60 * 60 * 1000),
       },
     }),

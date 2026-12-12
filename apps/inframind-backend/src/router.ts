@@ -1,284 +1,160 @@
-import express, { Router, Request, Response, NextFunction } from 'express';
-import { initContract } from '@ts-rest/core';
-import { initServer } from '@ts-rest/express';
-import { createExpressEndpoints } from '@ts-rest/express';
-import { z } from 'zod';
-import * as controllers from './controllers';
-
-/** ------------------------------------------------
- *  1️⃣ Define a ts‑rest contract – the single source of truth
- * ------------------------------------------------ */
-const c = initContract();
-
-// Simple schemas – replace with Zod/Zodios as needed
-const IdParam = z.object({ id: z.string() });
-const UserBody = z.object({
-  id: z.string().optional(),
-  email: z.string().email(),
-  name: z.string().nullable().optional(),
-  role: z.enum(['SUPER_ADMIN', 'ADMIN', 'MEMBER', 'VIEWER']),
-});
-
-export const apiContract = c.router({
-  // Users
-  getUsers: {
-    method: 'GET',
-    path: '/users',
-    responses: { 200: z.array(UserBody) },
-  },
-  getUserById: {
-    method: 'GET',
-    path: '/users/:id',
-    pathParams: IdParam,
-    responses: { 200: UserBody, 404: z.null() },
-  },
-  createUser: {
-    method: 'POST',
-    path: '/users',
-    body: UserBody,
-    responses: { 201: UserBody },
-  },
-  updateUser: {
-    method: 'PATCH',
-    path: '/users/:id',
-    pathParams: IdParam,
-    body: UserBody,
-    responses: { 200: UserBody },
-  },
-  deleteUser: {
-    method: 'DELETE',
-    path: '/users/:id',
-    pathParams: IdParam,
-    responses: { 204: z.null() },
-  },
-
-  // Projects – placeholder generic bodies
-  getProjects: {
-    method: 'GET',
-    path: '/projects',
-    responses: { 200: z.array(z.any()) },
-  },
-  getProjectById: {
-    method: 'GET',
-    path: '/projects/:id',
-    pathParams: IdParam,
-    responses: { 200: z.any() },
-  },
-  createProject: {
-    method: 'POST',
-    path: '/projects',
-    body: z.any(),
-    responses: { 201: z.any() },
-  },
-  updateProject: {
-    method: 'PATCH',
-    path: '/projects/:id',
-    pathParams: IdParam,
-    body: z.any(),
-    responses: { 200: z.any() },
-  },
-  deleteProject: {
-    method: 'DELETE',
-    path: '/projects/:id',
-    pathParams: IdParam,
-    responses: { 204: z.null() },
-  },
-
-  // Subscriptions
-  getSubscriptions: {
-    method: 'GET',
-    path: '/subscriptions',
-    responses: { 200: z.array(z.any()) },
-  },
-  createSubscription: {
-    method: 'POST',
-    path: '/subscriptions',
-    body: z.any(),
-    responses: { 201: z.any() },
-  },
-  cancelSubscription: {
-    method: 'DELETE',
-    path: '/subscriptions/:id',
-    pathParams: IdParam,
-    responses: { 204: z.null() },
-  },
-
-  // Servers
-  getServers: {
-    method: 'GET',
-    path: '/servers',
-    responses: { 200: z.array(z.any()) },
-  },
-  getServerById: {
-    method: 'GET',
-    path: '/servers/:id',
-    pathParams: IdParam,
-    responses: { 200: z.any() },
-  },
-  createServer: {
-    method: 'POST',
-    path: '/servers',
-    body: z.any(),
-    responses: { 201: z.any() },
-  },
-  updateServer: {
-    method: 'PATCH',
-    path: '/servers/:id',
-    pathParams: IdParam,
-    body: z.any(),
-    responses: { 200: z.any() },
-  },
-  deleteServer: {
-    method: 'DELETE',
-    path: '/servers/:id',
-    pathParams: IdParam,
-    responses: { 204: z.null() },
-  },
-
-  // Metrics
-  getMetrics: {
-    method: 'GET',
-    path: '/metrics',
-    responses: { 200: z.array(z.any()) },
-  },
-  createMetric: {
-    method: 'POST',
-    path: '/metrics',
-    body: z.any(),
-    responses: { 201: z.any() },
-  },
-
-  // Alerts
-  getAlerts: {
-    method: 'GET',
-    path: '/alerts',
-    responses: { 200: z.array(z.any()) },
-  },
-  createAlert: {
-    method: 'POST',
-    path: '/alerts',
-    body: z.any(),
-    responses: { 201: z.any() },
-  },
-  updateAlert: {
-    method: 'PATCH',
-    path: '/alerts/:id',
-    pathParams: IdParam,
-    body: z.any(),
-    responses: { 200: z.any() },
-  },
-  deleteAlert: {
-    method: 'DELETE',
-    path: '/alerts/:id',
-    pathParams: IdParam,
-    responses: { 204: z.null() },
-  },
-
-  // Webhooks
-  getWebhooks: {
-    method: 'GET',
-    path: '/webhooks',
-    responses: { 200: z.array(z.any()) },
-  },
-  createWebhook: {
-    method: 'POST',
-    path: '/webhooks',
-    body: z.any(),
-    responses: { 201: z.any() },
-  },
-  updateWebhook: {
-    method: 'PATCH',
-    path: '/webhooks/:id',
-    pathParams: IdParam,
-    body: z.any(),
-    responses: { 200: z.any() },
-  },
-  deleteWebhook: {
-    method: 'DELETE',
-    path: '/webhooks/:id',
-    pathParams: IdParam,
-    responses: { 204: z.null() },
-  },
-});
-// Async wrapper to forward errors to Express error handler
-const asyncHandler =
-  (fn: (req: Request, res: Response, next: NextFunction) => Promise<any>) =>
-  (req: Request, res: Response, next: NextFunction) => {
-    fn(req, res, next).catch(next);
-  };
-
-// ==================== Middleware ====================
-/**
- * Placeholder auth middleware. Replace with real authentication logic.
- */
-const requireAuth = (req: Request, _res: Response, next: NextFunction) => {
-  // TODO: verify JWT / session
-  next();
-};
+import express, { ErrorRequestHandler, Response, Router } from 'express';
+import {
+  createExpressEndpoints,
+  initServer,
+  RequestValidationError,
+} from '@ts-rest/express';
+import { Prisma } from '@prisma/client';
+import { contract } from '@inframind/contract';
+import * as alerts from './controllers/alerts';
+import * as dashboard from './controllers/dashboard';
+import * as metrics from './controllers/metrics';
+import * as projects from './controllers/projects';
+import * as servers from './controllers/servers';
+import * as subscriptions from './controllers/subscriptions';
+import * as users from './controllers/users';
+import * as webhooks from './controllers/webhooks';
 
 /**
- * Placeholder admin‑role guard.
+ * Implements the shared contract from @inframind/contract.
+ * Every route is declared there; this file only wires controllers to it.
+ * The `authentication` and `client` sub-contracts arrive with auth (Phase 2).
  */
-const requireAdmin = (req: Request, _res: Response, next: NextFunction) => {
-  // TODO: verify admin role
-  next();
-};
+const s = initServer();
 
-// Build the ts-rest server – map contract directly to controllers
-const server = initServer().router(apiContract, {
-  // Users
-  getUsers: controllers.getUsers as any,
-  getUserById: controllers.getUserById as any,
-  createUser: controllers.createUser as any,
-  updateUser: controllers.updateUser as any,
-  deleteUser: controllers.deleteUser as any,
+const inframindRouter = s.router(contract.inframind, {
+  getServers: servers.getServers,
+  getServerById: servers.getServerById,
+  createServer: servers.createServer,
+  updateServer: servers.updateServer,
+  deleteServer: servers.deleteServer,
 
-  // Projects
-  getProjects: controllers.getProjects as any,
-  getProjectById: controllers.getProjectById as any,
-  createProject: controllers.createProject as any,
-  updateProject: controllers.updateProject as any,
-  deleteProject: controllers.deleteProject as any,
+  getMetrics: metrics.getMetrics,
+  getMetricById: metrics.getMetricById,
+  createMetric: metrics.createMetric,
+  getLatestServerMetrics: metrics.getLatestServerMetrics,
 
-  // Subscriptions
-  getSubscriptions: controllers.getSubscriptions as any,
-  createSubscription: controllers.createSubscription as any,
-  cancelSubscription: controllers.cancelSubscription as any,
+  getAlerts: alerts.getAlerts,
+  getAlertById: alerts.getAlertById,
+  createAlert: alerts.createAlert,
+  updateAlert: alerts.updateAlert,
+  deleteAlert: alerts.deleteAlert,
 
-  // Servers
-  getServers: controllers.getServers as any,
-  getServerById: controllers.getServerById as any,
-  createServer: controllers.createServer as any,
-  updateServer: controllers.updateServer as any,
-  deleteServer: controllers.deleteServer as any,
-
-  // Metrics
-  getMetrics: controllers.getMetrics as any,
-  createMetric: controllers.createMetric as any,
-
-  // Alerts
-  getAlerts: controllers.getAlerts as any,
-  createAlert: controllers.createAlert as any,
-  updateAlert: controllers.updateAlert as any,
-  deleteAlert: controllers.deleteAlert as any,
-
-  // Webhooks
-  getWebhooks: controllers.getWebhooks as any,
-  createWebhook: controllers.createWebhook as any,
-  updateWebhook: controllers.updateWebhook as any,
-  deleteWebhook: controllers.deleteWebhook as any,
+  getWebhooks: webhooks.getWebhooks,
+  createWebhook: webhooks.createWebhook,
+  updateWebhook: webhooks.updateWebhook,
+  toggleWebhook: webhooks.toggleWebhook,
+  deleteWebhook: webhooks.deleteWebhook,
 });
 
-/** ------------------------------------------------
- *  4️⃣ Export an Express Router for the main app to mount
- * ------------------------------------------------ */
+const dashboardRouter = s.router(contract.dashboard, {
+  getDashboardSummary: dashboard.getDashboardSummary,
+});
+
+const usersRouter = s.router(contract.users, {
+  getUsers: users.getUsers,
+  getUserById: users.getUserById,
+  createUser: users.createUser,
+  updateUser: users.updateUser,
+  deleteUser: users.deleteUser,
+});
+
+const projectsRouter = s.router(contract.projects, {
+  getProjects: projects.getProjects,
+  getProjectById: projects.getProjectById,
+  createProject: projects.createProject,
+  updateProject: projects.updateProject,
+  deleteProject: projects.deleteProject,
+});
+
+const subscriptionsRouter = s.router(contract.subscriptions, {
+  getSubscriptions: subscriptions.getSubscriptions,
+  createSubscription: subscriptions.createSubscription,
+  cancelSubscription: subscriptions.cancelSubscription,
+});
+
+/** Request validation failures → 400 in the shared ErrorSchema shape. */
+const onValidationError = (
+  err: RequestValidationError,
+  _req: unknown,
+  res: Response,
+) => {
+  res.status(400).json({
+    success: false,
+    error: 'Validation failed',
+    details: {
+      pathParams: err.pathParams?.issues,
+      query: err.query?.issues,
+      body: err.body?.issues,
+    },
+  });
+};
+
+const endpointOptions = {
+  logInitialization: false,
+  // Reject (500) any response that drifts from the contract, and strip
+  // fields the contract does not declare.
+  responseValidation: true,
+  requestValidationErrorHandler: onValidationError,
+};
+
+/** Maps thrown errors to the shared ErrorSchema shape. */
+// Express recognises error handlers by their 4-argument signature.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
+  if (err instanceof Prisma.PrismaClientKnownRequestError) {
+    switch (err.code) {
+      case 'P2025': // record to update/delete does not exist
+        res.status(404).json({ success: false, error: 'Record not found' });
+        return;
+      case 'P2002': // unique constraint
+        res.status(409).json({
+          success: false,
+          error: 'A record with that value already exists',
+          details: err.meta?.target,
+        });
+        return;
+      case 'P2003': // foreign key points nowhere
+        res.status(400).json({
+          success: false,
+          error: 'Referenced record does not exist',
+          details: err.meta?.field_name,
+        });
+        return;
+    }
+  }
+  console.error('Unhandled error:', err);
+  res.status(500).json({ success: false, error: 'Internal server error' });
+};
+
 const router: Router = express.Router();
 
-// Apply global and per-resource middlewares on the Express router
-router.use('/users', requireAuth);
-router.post('/users', requireAdmin);
-router.patch('/users', requireAdmin);
-router.delete('/users', requireAdmin);
+createExpressEndpoints(
+  contract.inframind,
+  inframindRouter,
+  router,
+  endpointOptions,
+);
+createExpressEndpoints(
+  contract.dashboard,
+  dashboardRouter,
+  router,
+  endpointOptions,
+);
+createExpressEndpoints(contract.users, usersRouter, router, endpointOptions);
+createExpressEndpoints(
+  contract.projects,
+  projectsRouter,
+  router,
+  endpointOptions,
+);
+createExpressEndpoints(
+  contract.subscriptions,
+  subscriptionsRouter,
+  router,
+  endpointOptions,
+);
 
-createExpressEndpoints(apiContract, server, router);
+router.use(errorHandler);
+
 export default router;

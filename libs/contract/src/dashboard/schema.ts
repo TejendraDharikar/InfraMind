@@ -1,4 +1,5 @@
 import z from "zod";
+import { envelope } from "../common";
 
 export const DashboardSummarySchema = z.object({
   summary: z.object({
@@ -8,8 +9,8 @@ export const DashboardSummarySchema = z.object({
     warningAlerts: z.number(),
   }),
   serverStatus: z.object({
-    stable: z.number(),
-    unhealthy: z.number(),
+    online: z.number(),
+    degraded: z.number(),
     offline: z.number(),
   }),
   metrics: z.object({
@@ -24,3 +25,11 @@ export const DashboardSummarySchema = z.object({
 });
 
 export type TDashboardSummarySchema = z.infer<typeof DashboardSummarySchema>;
+
+export const DashboardSummaryResponseSchema = envelope(
+  DashboardSummarySchema,
+).extend({ timestamp: z.string() });
+
+export type TDashboardSummaryResponseSchema = z.infer<
+  typeof DashboardSummaryResponseSchema
+>;

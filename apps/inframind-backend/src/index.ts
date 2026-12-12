@@ -1,99 +1,62 @@
-import express, { Express, Request, Response } from 'express';
+import 'dotenv/config';
+import http from 'http';
 import cors from 'cors';
-import dotenv from 'dotenv';
+import express, { Express, Request, RequestHandler, Response } from 'express';
 import swaggerUi from 'swagger-ui-express';
 import prisma from './db';
-import { swaggerSpec } from './config/swagger';
-
-import serversRouter from './api/servers';
-import metricsRouter from './api/metrics';
-import alertsRouter from './api/alerts';
-import dashboardRouter from './routes/dashboard';
-import webhooksRouter from './api/webhooks';
-
-dotenv.config();
-
-import http from 'http';
+import router from './router';
 import { initSocket } from './socket';
+import { buildOpenApiDocument } from './config/openapi';
+
+const port = Number(process.env.PORT) || 5000;
+const frontendOrigin = process.env.FRONTEND_ORIGIN || 'http://localhost:3000';
 
 const app: Express = express();
-const port = process.env.PORT || 5000;
 const httpServer = http.createServer(app);
+initSocket(httpServer, frontendOrigin);
 
-// Initialize Socket.io
-initSocket(httpServer);
-
-// Middleware
-app.use(
-  cors({
-    origin: 'http://localhost:3000',
-    credentials: true,
-  }),
-);
+app.use(cors({ origin: frontendOrigin, credentials: true }));
 app.use(express.json());
 
-// Swagger UI
+// API docs, generated from the shared contract
+const openApiDocument = buildOpenApiDocument(`http://localhost:${port}`);
+app.get('/api-docs.json', (_req: Request, res: Response) => {
+  res.json(openApiDocument);
+});
+// swagger-ui-express ships handlers typed against a different @types/express
+// copy; they are plain Express middleware at runtime.
 app.use(
   '/api-docs',
-  swaggerUi.serve as any,
-  swaggerUi.setup(swaggerSpec, {
+  swaggerUi.serve as unknown as RequestHandler[],
+  swaggerUi.setup(openApiDocument, {
     customCss: '.swagger-ui .topbar { display: none }',
     customSiteTitle: 'Inframind API Docs',
-  }) as any,
+  }) as unknown as RequestHandler,
 );
-app.get('/api-docs.json', (_req: Request, res: Response) => {
-  res.setHeader('Content-Type', 'application/json');
-  res.send(swaggerSpec);
-});
 
-/** @openapi
- * /api/health:
- *   get:
- *     tags: [System]
- *     summary: Health check
- *     responses:
- *       200: { description: Server is healthy }
- */
-app.get('/api/health', (req: Request, res: Response) => {
+app.get('/api/health', (_req: Request, res: Response) => {
   res
     .status(200)
     .json({ status: 'healthy', timestamp: new Date().toISOString() });
 });
 
-// Mount route handlers
-// Centralized router – all API routes are now defined in src/router.ts
-import router from './router';
+// Every other /api route is defined by @inframind/contract (see router.ts)
 app.use('/api', router);
 
-// Root endpoint
-app.get('/', (req: Request, res: Response) => {
+app.get('/', (_req: Request, res: Response) => {
   res.status(200).json({
     success: true,
     message: 'Inframind Backend API',
     version: '1.0.0',
-    endpoints: {
-      health: '/api/health',
-      servers: '/api/servers',
-      metrics: '/api/metrics',
-      alerts: '/api/alerts',
-      dashboard: '/api/dashboard',
-      webhooks: '/api/webhooks',
-      docs: '/api-docs',
-    },
+    docs: '/api-docs',
+    health: '/api/health',
   });
 });
 
-// Error handling middleware
-app.use((err: any, req: Request, res: Response, next: express.NextFunction) => {
-  console.error('Unhandled error:', err);
-  res.status(500).json({
-    success: false,
-    error: 'Internal server error',
-    timestamp: new Date().toISOString(),
-  });
+app.use('/api', (_req: Request, res: Response) => {
+  res.status(404).json({ success: false, error: 'Route not found' });
 });
 
-// Start server
 const server = httpServer.listen(port, () => {
   console.log(`\n🚀 Inframind Backend API`);
   console.log(`   Server:  http://localhost:${port}`);
@@ -101,19 +64,12 @@ const server = httpServer.listen(port, () => {
   console.log(`   Health:  http://localhost:${port}/api/health\n`);
 });
 
-// Graceful shutdown
-process.on('SIGTERM', async () => {
-  console.log('\n🛑 SIGTERM received, shutting down gracefully...');
+const shutdown = (signal: string) => {
+  console.log(`\n🛑 ${signal} received, shutting down gracefully...`);
   server.close(async () => {
     await prisma.$disconnect();
     process.exit(0);
   });
-});
-
-process.on('SIGINT', async () => {
-  console.log('\n🛑 SIGINT received, shutting down gracefully...');
-  server.close(async () => {
-    await prisma.$disconnect();
-    process.exit(0);
-  });
-});
+};
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));

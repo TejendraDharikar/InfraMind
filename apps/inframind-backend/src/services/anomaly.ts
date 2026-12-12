@@ -8,10 +8,12 @@
  * Future: Replace with ML-based detection (Isolation Forest, etc.)
  */
 
+import type { Severity } from '@prisma/client';
+
 export interface AnomalyAlert {
   type: string;
   message: string;
-  severity: 'info' | 'warning' | 'critical';
+  severity: Severity;
 }
 
 interface MetricInput {
@@ -73,13 +75,13 @@ export function analyzeMetrics(metrics: MetricInput): AnomalyAlert[] {
       alerts.push({
         type: rule.metric.replace('Usage', ''),
         message: `🔴 Critical: ${rule.label} at ${value.toFixed(1)}% on ${serverLabel}. Immediate action recommended — consider scaling resources or investigating runaway processes.`,
-        severity: 'critical',
+        severity: 'CRITICAL',
       });
     } else if (value >= rule.warningThreshold) {
       alerts.push({
         type: rule.metric.replace('Usage', ''),
         message: `⚠️ Warning: ${rule.label} at ${value.toFixed(1)}% on ${serverLabel}. Monitor closely — may require attention if trend continues.`,
-        severity: 'warning',
+        severity: 'WARNING',
       });
     }
   }
@@ -93,7 +95,7 @@ export function analyzeMetrics(metrics: MetricInput): AnomalyAlert[] {
     alerts.push({
       type: 'anomaly',
       message: `🧠 AI Insight: ${elevatedCount} metrics elevated simultaneously on ${serverLabel}. This pattern suggests a resource contention issue — consider reviewing active workloads or scaling the instance.`,
-      severity: 'critical',
+      severity: 'CRITICAL',
     });
   }
 
@@ -103,30 +105,30 @@ export function analyzeMetrics(metrics: MetricInput): AnomalyAlert[] {
 /**
  * Get AI-style recommendation based on metric type and severity.
  */
-export function getRecommendation(type: string, severity: string): string {
-  const recommendations: Record<string, Record<string, string>> = {
+export function getRecommendation(type: string, severity: Severity): string {
+  const recommendations: Record<string, Partial<Record<Severity, string>>> = {
     cpu: {
-      warning:
+      WARNING:
         'Consider identifying CPU-intensive processes with `top` or `htop`. If sustained, evaluate horizontal scaling.',
-      critical:
+      CRITICAL:
         'Immediate action needed: Check for runaway processes, consider emergency scaling, or enable auto-scaling policies.',
     },
     memory: {
-      warning:
+      WARNING:
         'Review memory allocation. Check for memory leaks using profiling tools. Consider increasing swap or RAM.',
-      critical:
+      CRITICAL:
         'Risk of OOM kills. Restart memory-intensive services, increase instance memory, or enable memory limits.',
     },
     network: {
-      warning:
+      WARNING:
         'Monitor bandwidth patterns. Check for unexpected traffic spikes or potential DDoS activity.',
-      critical:
+      CRITICAL:
         'Network saturation detected. Enable rate limiting, check for DDoS, or upgrade network capacity.',
     },
     disk: {
-      warning:
+      WARNING:
         'Clean up old logs, temporary files, and unused data. Consider expanding storage volume.',
-      critical:
+      CRITICAL:
         'Disk nearly full. Immediately free space by clearing logs/temp files. Expand volume ASAP to avoid service disruption.',
     },
   };

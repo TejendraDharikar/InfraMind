@@ -9,6 +9,7 @@ ENV HUSKY=0
 COPY package.json yarn.lock nx.json ./
 COPY apps/inframind-backend/package.json apps/inframind-backend/
 COPY apps/inframind-frontend/package.json apps/inframind-frontend/
+COPY libs/contract/package.json libs/contract/
 
 RUN yarn install --frozen-lockfile
 

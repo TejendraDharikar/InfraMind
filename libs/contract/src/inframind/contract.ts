@@ -1,236 +1,174 @@
 import { initContract } from "@ts-rest/core";
-import { ErrorSchema } from "../common";
-import z from "zod";
+import { commonErrorResponses } from "../common";
 import {
-  ServerResponseSchema,
-  ServersListResponseSchema,
-  CreateServerBodySchema,
-  UpdateServerBodySchema,
-  GetServersQuerySchema,
-  MetricResponseSchema,
-  MetricsListResponseSchema,
-  LatestMetricsResponseSchema,
-  CreateMetricBodySchema,
-  GetMetricsQuerySchema,
   AlertResponseSchema,
   AlertsListResponseSchema,
   CreateAlertBodySchema,
-  UpdateAlertBodySchema,
+  CreateMetricBodySchema,
+  CreateMetricResponseSchema,
+  CreateServerBodySchema,
+  CreateWebhookBodySchema,
   GetAlertsQuerySchema,
+  GetLatestMetricsQuerySchema,
+  GetMetricsQuerySchema,
+  GetServersQuerySchema,
+  LatestMetricsResponseSchema,
+  MetricResponseSchema,
+  MetricsListResponseSchema,
+  ServerResponseSchema,
+  ServersListResponseSchema,
+  UpdateAlertBodySchema,
+  UpdateServerBodySchema,
+  UpdateWebhookBodySchema,
   WebhookResponseSchema,
   WebhooksListResponseSchema,
-  CreateWebhookBodySchema,
 } from "./schema";
 
 const c = initContract();
 
-export const inframindContract = c.router({
-  // ==========================================
-  // Servers
-  // ==========================================
-  getServers: {
-    method: "GET",
-    path: "/servers",
-    query: GetServersQuerySchema,
-    responses: {
-      200: ServersListResponseSchema,
-      404: ErrorSchema,
-      500: ErrorSchema,
+export const inframindContract = c.router(
+  {
+    // ==========================================
+    // Servers
+    // ==========================================
+    getServers: {
+      method: "GET",
+      path: "/servers",
+      query: GetServersQuerySchema,
+      responses: { 200: ServersListResponseSchema },
+      summary: "List servers with their latest metric",
     },
-    summary: "Get all servers",
-  },
-  getServerById: {
-    method: "GET",
-    path: "/servers/:id",
-    responses: {
-      200: ServerResponseSchema,
-      404: ErrorSchema,
-      500: ErrorSchema,
+    getServerById: {
+      method: "GET",
+      path: "/servers/:id",
+      responses: { 200: ServerResponseSchema },
+      summary: "Get a server with recent metrics and alerts",
     },
-    summary: "Get server by ID",
-  },
-  createServer: {
-    method: "POST",
-    path: "/servers",
-    body: CreateServerBodySchema,
-    responses: {
-      201: ServerResponseSchema,
-      404: ErrorSchema,
-      500: ErrorSchema,
+    createServer: {
+      method: "POST",
+      path: "/servers",
+      body: CreateServerBodySchema,
+      responses: { 201: ServerResponseSchema },
+      summary: "Create a server",
     },
-    summary: "Create a new server",
-  },
-  updateServer: {
-    method: "PUT",
-    path: "/servers/:id",
-    body: UpdateServerBodySchema,
-    responses: {
-      200: ServerResponseSchema,
-      404: ErrorSchema,
-      500: ErrorSchema,
+    updateServer: {
+      method: "PUT",
+      path: "/servers/:id",
+      body: UpdateServerBodySchema,
+      responses: { 200: ServerResponseSchema },
+      summary: "Update a server",
     },
-    summary: "Update an existing server",
-  },
-  deleteServer: {
-    method: "DELETE",
-    path: "/servers/:id",
-    body: z.any(),
-    responses: {
-      200: ServerResponseSchema,
-      404: ErrorSchema,
-      500: ErrorSchema,
+    deleteServer: {
+      method: "DELETE",
+      path: "/servers/:id",
+      responses: { 200: ServerResponseSchema },
+      summary: "Delete a server and its metrics and alerts",
     },
-    summary: "Delete a server by ID",
-  },
 
-  // ==========================================
-  // Metrics
-  // ==========================================
-  getMetrics: {
-    method: "GET",
-    path: "/metrics",
-    query: GetMetricsQuerySchema,
-    responses: {
-      200: MetricsListResponseSchema,
-      404: ErrorSchema,
-      500: ErrorSchema,
+    // ==========================================
+    // Metrics
+    // ==========================================
+    getMetrics: {
+      method: "GET",
+      path: "/metrics",
+      query: GetMetricsQuerySchema,
+      responses: { 200: MetricsListResponseSchema },
+      summary: "List metrics, newest first",
     },
-    summary: "Get all metrics",
-  },
-  getMetricById: {
-    method: "GET",
-    path: "/metrics/:id",
-    responses: {
-      200: MetricResponseSchema,
-      404: ErrorSchema,
-      500: ErrorSchema,
+    getMetricById: {
+      method: "GET",
+      path: "/metrics/:id",
+      responses: { 200: MetricResponseSchema },
+      summary: "Get a metric",
     },
-    summary: "Get metric by ID",
-  },
-  createMetric: {
-    method: "POST",
-    path: "/metrics",
-    body: CreateMetricBodySchema,
-    responses: {
-      201: MetricResponseSchema,
-      404: ErrorSchema,
-      500: ErrorSchema,
+    createMetric: {
+      method: "POST",
+      path: "/metrics",
+      body: CreateMetricBodySchema,
+      responses: { 201: CreateMetricResponseSchema },
+      summary: "Record a metric and raise alerts for any anomalies",
     },
-    summary: "Create a new metric",
-  },
-  getLatestServerMetrics: {
-    method: "GET",
-    path: "/metrics/server/:serverId/latest",
-    responses: {
-      200: LatestMetricsResponseSchema,
-      404: ErrorSchema,
-      500: ErrorSchema,
+    getLatestServerMetrics: {
+      method: "GET",
+      path: "/metrics/server/:serverId/latest",
+      query: GetLatestMetricsQuerySchema,
+      responses: { 200: LatestMetricsResponseSchema },
+      summary: "Latest metrics for a server, oldest first",
     },
-    summary: "Get latest metrics for a server",
-  },
 
-  // ==========================================
-  // Alerts
-  // ==========================================
-  getAlerts: {
-    method: "GET",
-    path: "/alerts",
-    query: GetAlertsQuerySchema,
-    responses: {
-      200: AlertsListResponseSchema,
-      404: ErrorSchema,
-      500: ErrorSchema,
+    // ==========================================
+    // Alerts
+    // ==========================================
+    getAlerts: {
+      method: "GET",
+      path: "/alerts",
+      query: GetAlertsQuerySchema,
+      responses: { 200: AlertsListResponseSchema },
+      summary: "List alerts, newest first",
     },
-    summary: "Get all alerts",
-  },
-  getAlertById: {
-    method: "GET",
-    path: "/alerts/:id",
-    responses: {
-      200: AlertResponseSchema,
-      404: ErrorSchema,
-      500: ErrorSchema,
+    getAlertById: {
+      method: "GET",
+      path: "/alerts/:id",
+      responses: { 200: AlertResponseSchema },
+      summary: "Get an alert",
     },
-    summary: "Get alert by ID",
-  },
-  createAlert: {
-    method: "POST",
-    path: "/alerts",
-    body: CreateAlertBodySchema,
-    responses: {
-      201: AlertResponseSchema,
-      404: ErrorSchema,
-      500: ErrorSchema,
+    createAlert: {
+      method: "POST",
+      path: "/alerts",
+      body: CreateAlertBodySchema,
+      responses: { 201: AlertResponseSchema },
+      summary: "Create an alert",
     },
-    summary: "Create a new alert",
-  },
-  updateAlert: {
-    method: "PUT",
-    path: "/alerts/:id",
-    body: UpdateAlertBodySchema,
-    responses: {
-      200: AlertResponseSchema,
-      404: ErrorSchema,
-      500: ErrorSchema,
+    updateAlert: {
+      method: "PUT",
+      path: "/alerts/:id",
+      body: UpdateAlertBodySchema,
+      responses: { 200: AlertResponseSchema },
+      summary: "Update an alert; resolving it sets resolvedAt",
     },
-    summary: "Update an existing alert",
-  },
-  deleteAlert: {
-    method: "DELETE",
-    path: "/alerts/:id",
-    body: z.any(),
-    responses: {
-      200: AlertResponseSchema,
-      404: ErrorSchema,
-      500: ErrorSchema,
+    deleteAlert: {
+      method: "DELETE",
+      path: "/alerts/:id",
+      responses: { 200: AlertResponseSchema },
+      summary: "Delete an alert",
     },
-    summary: "Delete an alert by ID",
-  },
 
-  // ==========================================
-  // Webhooks
-  // ==========================================
-  getWebhooks: {
-    method: "GET",
-    path: "/webhooks",
-    responses: {
-      200: WebhooksListResponseSchema,
-      404: ErrorSchema,
-      500: ErrorSchema,
+    // ==========================================
+    // Webhooks
+    // ==========================================
+    getWebhooks: {
+      method: "GET",
+      path: "/webhooks",
+      responses: { 200: WebhooksListResponseSchema },
+      summary: "List webhooks",
     },
-    summary: "Get all webhooks",
-  },
-  createWebhook: {
-    method: "POST",
-    path: "/webhooks",
-    body: CreateWebhookBodySchema,
-    responses: {
-      201: WebhookResponseSchema,
-      404: ErrorSchema,
-      500: ErrorSchema,
+    createWebhook: {
+      method: "POST",
+      path: "/webhooks",
+      body: CreateWebhookBodySchema,
+      responses: { 201: WebhookResponseSchema },
+      summary: "Create a webhook",
     },
-    summary: "Create a new webhook",
-  },
-  deleteWebhook: {
-    method: "DELETE",
-    path: "/webhooks/:id",
-    body: z.any(),
-    responses: {
-      200: WebhookResponseSchema,
-      404: ErrorSchema,
-      500: ErrorSchema,
+    updateWebhook: {
+      method: "PUT",
+      path: "/webhooks/:id",
+      body: UpdateWebhookBodySchema,
+      responses: { 200: WebhookResponseSchema },
+      summary: "Update a webhook",
     },
-    summary: "Delete a webhook by ID",
-  },
-  toggleWebhook: {
-    method: "PUT",
-    path: "/webhooks/:id/toggle",
-    body: z.any(),
-    responses: {
-      200: WebhookResponseSchema,
-      404: ErrorSchema,
-      500: ErrorSchema,
+    toggleWebhook: {
+      method: "PUT",
+      path: "/webhooks/:id/toggle",
+      body: c.noBody(),
+      responses: { 200: WebhookResponseSchema },
+      summary: "Flip a webhook between active and inactive",
     },
-    summary: "Toggle active state of a webhook by ID",
+    deleteWebhook: {
+      method: "DELETE",
+      path: "/webhooks/:id",
+      responses: { 200: WebhookResponseSchema },
+      summary: "Delete a webhook",
+    },
   },
-});
+  { commonResponses: commonErrorResponses },
+);

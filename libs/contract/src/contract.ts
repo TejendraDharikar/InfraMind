@@ -1,21 +1,31 @@
 import { initContract } from "@ts-rest/core";
 import { authenticationContract } from "./authentication/contract";
-import { dashboardContract } from "./dashboard/contract";
 import { clientContract } from "./client/contract";
+import { dashboardContract } from "./dashboard/contract";
 import { inframindContract } from "./inframind/contract";
+import { projectsContract } from "./projects/contract";
+import { subscriptionsContract } from "./subscriptions/contract";
+import { usersContract } from "./users/contract";
 
 const c = initContract();
 
 type ContractType = {
   authentication: typeof authenticationContract;
-  dashboard: typeof dashboardContract;
   client: typeof clientContract;
+  dashboard: typeof dashboardContract;
   inframind: typeof inframindContract;
+  users: typeof usersContract;
+  projects: typeof projectsContract;
+  subscriptions: typeof subscriptionsContract;
 };
 
+/** The whole API. Paths are relative to the `/api` prefix. */
 export const contract: ContractType = c.router({
   authentication: authenticationContract,
-  dashboard: dashboardContract,
   client: clientContract,
+  dashboard: dashboardContract,
   inframind: inframindContract,
+  users: usersContract,
+  projects: projectsContract,
+  subscriptions: subscriptionsContract,
 });
