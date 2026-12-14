@@ -23,6 +23,10 @@ export const ServerSchema = z.object({
   updatedAt: DateTimeSchema,
   userId: z.string().nullable(),
   projectId: z.string().nullable(),
+  /** First characters of the server's agent key, or null if it has none. */
+  agentKeyPrefix: z.string().nullable(),
+  /** When the server's agent last reported. */
+  lastSeenAt: DateTimeSchema.nullable(),
 });
 
 export type TServerSchema = z.infer<typeof ServerSchema>;
@@ -215,3 +219,25 @@ export const WebhooksListResponseSchema = listEnvelope(WebhookSchema);
 export type TWebhooksListResponseSchema = z.infer<
   typeof WebhooksListResponseSchema
 >;
+
+// ==========================================
+// Agent keys
+// ==========================================
+/** Returned once, when a key is created. Only its hash is stored. */
+export const AgentKeySchema = z.object({
+  key: z.string(),
+  prefix: z.string(),
+  server: ServerSchema,
+});
+
+export type TAgentKeySchema = z.infer<typeof AgentKeySchema>;
+
+export const AgentKeyResponseSchema = envelope(AgentKeySchema);
+export type TAgentKeyResponseSchema = z.infer<typeof AgentKeyResponseSchema>;
+
+/** A reading sent by an agent: the key identifies the server. */
+export const AgentMetricBodySchema = CreateMetricBodySchema.omit({
+  serverId: true,
+});
+
+export type TAgentMetricBodySchema = z.infer<typeof AgentMetricBodySchema>;

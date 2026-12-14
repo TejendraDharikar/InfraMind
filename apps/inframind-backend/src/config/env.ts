@@ -1,6 +1,6 @@
-import 'dotenv/config';
+import "dotenv/config";
 
-const isProduction = process.env.NODE_ENV === 'production';
+const isProduction = process.env.NODE_ENV === "production";
 
 const requireSecret = (name: string): string => {
   const value = process.env[name];
@@ -15,10 +15,13 @@ const requireSecret = (name: string): string => {
 
 export const env = {
   isProduction,
-  isTest: process.env.NODE_ENV === 'test',
+  isTest: process.env.NODE_ENV === "test",
   port: Number(process.env.PORT) || 5000,
-  frontendOrigin: process.env.FRONTEND_ORIGIN || 'http://localhost:3000',
-  jwtSecret: requireSecret('JWT_SECRET'),
+  frontendOrigin: process.env.FRONTEND_ORIGIN || "http://localhost:3000",
+  jwtSecret: requireSecret("JWT_SECRET"),
   sessionTtlSeconds:
     Number(process.env.SESSION_TTL_SECONDS) || 7 * 24 * 60 * 60,
+  /** A server whose agent is silent this long is marked OFFLINE. */
+  agentOfflineAfterSeconds:
+    Number(process.env.AGENT_OFFLINE_AFTER_SECONDS) || 120,
 };

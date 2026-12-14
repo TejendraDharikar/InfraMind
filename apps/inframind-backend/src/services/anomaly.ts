@@ -8,7 +8,7 @@
  * Future: Replace with ML-based detection (Isolation Forest, etc.)
  */
 
-import type { Severity } from '@prisma/client';
+import type { Severity } from "@prisma/client";
 
 export interface AnomalyAlert {
   type: string;
@@ -27,7 +27,7 @@ interface MetricInput {
 interface ThresholdRule {
   metric: keyof Pick<
     MetricInput,
-    'cpuUsage' | 'memoryUsage' | 'networkUsage' | 'diskUsage'
+    "cpuUsage" | "memoryUsage" | "networkUsage" | "diskUsage"
   >;
   warningThreshold: number;
   criticalThreshold: number;
@@ -36,28 +36,28 @@ interface ThresholdRule {
 
 const THRESHOLD_RULES: ThresholdRule[] = [
   {
-    metric: 'cpuUsage',
+    metric: "cpuUsage",
     warningThreshold: 70,
     criticalThreshold: 85,
-    label: 'CPU usage',
+    label: "CPU usage",
   },
   {
-    metric: 'memoryUsage',
+    metric: "memoryUsage",
     warningThreshold: 75,
     criticalThreshold: 90,
-    label: 'Memory usage',
+    label: "Memory usage",
   },
   {
-    metric: 'networkUsage',
+    metric: "networkUsage",
     warningThreshold: 80,
     criticalThreshold: 95,
-    label: 'Network usage',
+    label: "Network usage",
   },
   {
-    metric: 'diskUsage',
+    metric: "diskUsage",
     warningThreshold: 80,
     criticalThreshold: 92,
-    label: 'Disk usage',
+    label: "Disk usage",
   },
 ];
 
@@ -66,22 +66,22 @@ const THRESHOLD_RULES: ThresholdRule[] = [
  */
 export function analyzeMetrics(metrics: MetricInput): AnomalyAlert[] {
   const alerts: AnomalyAlert[] = [];
-  const serverLabel = metrics.serverName || 'Server';
+  const serverLabel = metrics.serverName || "Server";
 
   for (const rule of THRESHOLD_RULES) {
     const value = metrics[rule.metric];
 
     if (value >= rule.criticalThreshold) {
       alerts.push({
-        type: rule.metric.replace('Usage', ''),
+        type: rule.metric.replace("Usage", ""),
         message: `🔴 Critical: ${rule.label} at ${value.toFixed(1)}% on ${serverLabel}. Immediate action recommended — consider scaling resources or investigating runaway processes.`,
-        severity: 'CRITICAL',
+        severity: "CRITICAL",
       });
     } else if (value >= rule.warningThreshold) {
       alerts.push({
-        type: rule.metric.replace('Usage', ''),
+        type: rule.metric.replace("Usage", ""),
         message: `⚠️ Warning: ${rule.label} at ${value.toFixed(1)}% on ${serverLabel}. Monitor closely — may require attention if trend continues.`,
-        severity: 'WARNING',
+        severity: "WARNING",
       });
     }
   }
@@ -93,9 +93,9 @@ export function analyzeMetrics(metrics: MetricInput): AnomalyAlert[] {
 
   if (elevatedCount >= 3) {
     alerts.push({
-      type: 'anomaly',
+      type: "anomaly",
       message: `🧠 AI Insight: ${elevatedCount} metrics elevated simultaneously on ${serverLabel}. This pattern suggests a resource contention issue — consider reviewing active workloads or scaling the instance.`,
-      severity: 'CRITICAL',
+      severity: "CRITICAL",
     });
   }
 
@@ -109,32 +109,32 @@ export function getRecommendation(type: string, severity: Severity): string {
   const recommendations: Record<string, Partial<Record<Severity, string>>> = {
     cpu: {
       WARNING:
-        'Consider identifying CPU-intensive processes with `top` or `htop`. If sustained, evaluate horizontal scaling.',
+        "Consider identifying CPU-intensive processes with `top` or `htop`. If sustained, evaluate horizontal scaling.",
       CRITICAL:
-        'Immediate action needed: Check for runaway processes, consider emergency scaling, or enable auto-scaling policies.',
+        "Immediate action needed: Check for runaway processes, consider emergency scaling, or enable auto-scaling policies.",
     },
     memory: {
       WARNING:
-        'Review memory allocation. Check for memory leaks using profiling tools. Consider increasing swap or RAM.',
+        "Review memory allocation. Check for memory leaks using profiling tools. Consider increasing swap or RAM.",
       CRITICAL:
-        'Risk of OOM kills. Restart memory-intensive services, increase instance memory, or enable memory limits.',
+        "Risk of OOM kills. Restart memory-intensive services, increase instance memory, or enable memory limits.",
     },
     network: {
       WARNING:
-        'Monitor bandwidth patterns. Check for unexpected traffic spikes or potential DDoS activity.',
+        "Monitor bandwidth patterns. Check for unexpected traffic spikes or potential DDoS activity.",
       CRITICAL:
-        'Network saturation detected. Enable rate limiting, check for DDoS, or upgrade network capacity.',
+        "Network saturation detected. Enable rate limiting, check for DDoS, or upgrade network capacity.",
     },
     disk: {
       WARNING:
-        'Clean up old logs, temporary files, and unused data. Consider expanding storage volume.',
+        "Clean up old logs, temporary files, and unused data. Consider expanding storage volume.",
       CRITICAL:
-        'Disk nearly full. Immediately free space by clearing logs/temp files. Expand volume ASAP to avoid service disruption.',
+        "Disk nearly full. Immediately free space by clearing logs/temp files. Expand volume ASAP to avoid service disruption.",
     },
   };
 
   return (
     recommendations[type]?.[severity] ||
-    'Monitor the situation and take action if metrics continue to deteriorate.'
+    "Monitor the situation and take action if metrics continue to deteriorate."
   );
 }

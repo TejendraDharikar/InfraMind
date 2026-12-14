@@ -2,6 +2,8 @@ import { initClient } from "@ts-rest/core";
 import {
   contract,
   type TAlertSchema,
+  type TAgentKeySchema,
+  type TCreateServerBodySchema,
   type TCreateUserBodySchema,
   type TCreateWebhookBodySchema,
   type TDashboardSummarySchema,
@@ -23,6 +25,7 @@ export type Alert = TAlertSchema;
 export type DashboardSummary = TDashboardSummarySchema;
 export type Webhook = TWebhookSchema;
 export type User = TUserSchema;
+export type AgentKey = TAgentKeySchema;
 export type {
   TAlertSeverity as AlertSeverity,
   TAlertStatus as AlertStatus,
@@ -120,6 +123,14 @@ export const api = {
   // Servers and metrics
   getServers: () =>
     unwrap(client.inframind.getServers({ query: { limit: 1000 } })).then(data),
+  createServer: (body: TCreateServerBodySchema) =>
+    unwrap(client.inframind.createServer({ body })).then(data),
+  deleteServer: (id: string) =>
+    unwrap(client.inframind.deleteServer({ params: { id } })).then(data),
+  createAgentKey: (id: string) =>
+    unwrap(client.inframind.createAgentKey({ params: { id } })).then(data),
+  revokeAgentKey: (id: string) =>
+    unwrap(client.inframind.revokeAgentKey({ params: { id } })).then(data),
   getLatestMetrics: (serverId: string, limit = 24) =>
     unwrap(
       client.inframind.getLatestServerMetrics({

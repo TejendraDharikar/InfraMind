@@ -1,6 +1,7 @@
 import { initContract } from "@ts-rest/core";
 import { access, commonErrorResponses } from "../common";
 import {
+  AgentKeyResponseSchema,
   AlertResponseSchema,
   AlertsListResponseSchema,
   CreateAlertBodySchema,
@@ -66,6 +67,22 @@ export const inframindContract = c.router(
       path: "/servers/:id",
       responses: { 200: ServerResponseSchema },
       summary: "Delete a server and its metrics and alerts",
+    },
+    createAgentKey: {
+      method: "POST",
+      metadata: access({ minRole: "MEMBER" }),
+      path: "/servers/:id/agent-key",
+      body: c.noBody(),
+      responses: { 201: AgentKeyResponseSchema },
+      summary:
+        "Create an agent key for a server, replacing any existing one. The key is only shown in this response.",
+    },
+    revokeAgentKey: {
+      method: "DELETE",
+      metadata: access({ minRole: "MEMBER" }),
+      path: "/servers/:id/agent-key",
+      responses: { 200: ServerResponseSchema },
+      summary: "Revoke a server's agent key",
     },
 
     // ==========================================

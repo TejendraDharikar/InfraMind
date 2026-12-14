@@ -1,12 +1,13 @@
-import { env } from './config/env'; // first: validates configuration
-import http from 'http';
-import cors from 'cors';
-import express, { Express, Request, RequestHandler, Response } from 'express';
-import swaggerUi from 'swagger-ui-express';
-import prisma from './db';
-import router from './router';
-import { initSocket } from './socket';
-import { buildOpenApiDocument } from './config/openapi';
+import { env } from "./config/env"; // first: validates configuration
+import http from "http";
+import cors from "cors";
+import express, { Express, Request, RequestHandler, Response } from "express";
+import swaggerUi from "swagger-ui-express";
+import prisma from "./db";
+import router from "./router";
+import { initSocket } from "./socket";
+import { startOfflineMonitor } from "./services/heartbeat";
+import { buildOpenApiDocument } from "./config/openapi";
 
 const port = env.port;
 const frontendOrigin = env.frontendOrigin;
@@ -17,48 +18,50 @@ initSocket(httpServer, frontendOrigin);
 
 // Trust X-Forwarded-For only from a proxy on this machine (the Next.js dev
 // rewrite), so rate limits see real client IPs. Override with TRUST_PROXY.
-app.set('trust proxy', process.env.TRUST_PROXY ?? 'loopback');
+app.set("trust proxy", process.env.TRUST_PROXY ?? "loopback");
 app.use(cors({ origin: frontendOrigin, credentials: true }));
 app.use(express.json());
 
 // API docs, generated from the shared contract
 const openApiDocument = buildOpenApiDocument(`http://localhost:${port}`);
-app.get('/api-docs.json', (_req: Request, res: Response) => {
+app.get("/api-docs.json", (_req: Request, res: Response) => {
   res.json(openApiDocument);
 });
 // swagger-ui-express ships handlers typed against a different @types/express
 // copy; they are plain Express middleware at runtime.
 app.use(
-  '/api-docs',
+  "/api-docs",
   swaggerUi.serve as unknown as RequestHandler[],
   swaggerUi.setup(openApiDocument, {
-    customCss: '.swagger-ui .topbar { display: none }',
-    customSiteTitle: 'Inframind API Docs',
+    customCss: ".swagger-ui .topbar { display: none }",
+    customSiteTitle: "Inframind API Docs",
   }) as unknown as RequestHandler,
 );
 
-app.get('/api/health', (_req: Request, res: Response) => {
+app.get("/api/health", (_req: Request, res: Response) => {
   res
     .status(200)
-    .json({ status: 'healthy', timestamp: new Date().toISOString() });
+    .json({ status: "healthy", timestamp: new Date().toISOString() });
 });
 
 // Every other /api route is defined by @inframind/contract (see router.ts)
-app.use('/api', router);
+app.use("/api", router);
 
-app.get('/', (_req: Request, res: Response) => {
+app.get("/", (_req: Request, res: Response) => {
   res.status(200).json({
     success: true,
-    message: 'Inframind Backend API',
-    version: '1.0.0',
-    docs: '/api-docs',
-    health: '/api/health',
+    message: "Inframind Backend API",
+    version: "1.0.0",
+    docs: "/api-docs",
+    health: "/api/health",
   });
 });
 
-app.use('/api', (_req: Request, res: Response) => {
-  res.status(404).json({ success: false, error: 'Route not found' });
+app.use("/api", (_req: Request, res: Response) => {
+  res.status(404).json({ success: false, error: "Route not found" });
 });
+
+startOfflineMonitor(env.agentOfflineAfterSeconds);
 
 const server = httpServer.listen(port, () => {
   console.log(`\n🚀 Inframind Backend API`);
@@ -74,5 +77,5 @@ const shutdown = (signal: string) => {
     process.exit(0);
   });
 };
-process.on('SIGTERM', () => shutdown('SIGTERM'));
-process.on('SIGINT', () => shutdown('SIGINT'));
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));

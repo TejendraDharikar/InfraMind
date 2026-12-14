@@ -1,6 +1,6 @@
-import { generateOpenApi } from '@ts-rest/open-api';
-import { contract, type RouteAccess } from '@inframind/contract';
-import { SESSION_COOKIE } from '../services/auth';
+import { generateOpenApi } from "@ts-rest/open-api";
+import { contract, type RouteAccess } from "@inframind/contract";
+import { SESSION_COOKIE } from "../services/auth";
 
 /**
  * Builds the OpenAPI document straight from the ts-rest contract, so the
@@ -9,6 +9,7 @@ import { SESSION_COOKIE } from '../services/auth';
 export const buildOpenApiDocument = (serverUrl: string) => {
   // Every sub-contract the backend serves (`client` is still a draft).
   const {
+    agent,
     authentication,
     dashboard,
     inframind,
@@ -18,13 +19,21 @@ export const buildOpenApiDocument = (serverUrl: string) => {
   } = contract;
 
   const document = generateOpenApi(
-    { authentication, dashboard, inframind, users, projects, subscriptions },
+    {
+      agent,
+      authentication,
+      dashboard,
+      inframind,
+      users,
+      projects,
+      subscriptions,
+    },
     {
       info: {
-        title: 'Inframind API',
-        version: '1.0.0',
+        title: "Inframind API",
+        version: "1.0.0",
         description:
-          'AI-Powered DevOps Dashboard — infrastructure monitoring, metrics collection and intelligent alerting. Generated from @inframind/contract.',
+          "AI-Powered DevOps Dashboard — infrastructure monitoring, metrics collection and intelligent alerting. Generated from @inframind/contract.",
       },
       servers: [{ url: `${serverUrl}/api` }],
     },
@@ -33,13 +42,19 @@ export const buildOpenApiDocument = (serverUrl: string) => {
       operationMapper: (operation, route) => {
         const rule = (route.metadata ?? {}) as RouteAccess;
         const who = rule.public
-          ? 'Public.'
-          : `Requires a session${rule.minRole ? ` with role ${rule.minRole} or higher` : ''}.`;
+          ? "Public."
+          : rule.agent
+            ? "Requires a server's agent key: `Authorization: Bearer imk_…`."
+            : `Requires a session${rule.minRole ? ` with role ${rule.minRole} or higher` : ""}.`;
         return {
           ...operation,
-          tags: [route.path.split('/')[1] ?? 'api'],
-          description: [who, operation.description].filter(Boolean).join(' '),
-          security: rule.public ? [] : [{ sessionCookie: [] }],
+          tags: [route.path.split("/")[1] ?? "api"],
+          description: [who, operation.description].filter(Boolean).join(" "),
+          security: rule.public
+            ? []
+            : rule.agent
+              ? [{ agentKey: [] }]
+              : [{ sessionCookie: [] }],
         };
       },
     },
@@ -48,7 +63,8 @@ export const buildOpenApiDocument = (serverUrl: string) => {
   document.components = {
     ...document.components,
     securitySchemes: {
-      sessionCookie: { type: 'apiKey', in: 'cookie', name: SESSION_COOKIE },
+      sessionCookie: { type: "apiKey", in: "cookie", name: SESSION_COOKIE },
+      agentKey: { type: "http", scheme: "bearer" },
     },
   };
   return document;

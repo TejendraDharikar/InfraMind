@@ -1,6 +1,7 @@
 export * from "./common";
 export * from "./enums";
 export * from "./contract";
+export * from "./agent/contract";
 export * from "./authentication/contract";
 export * from "./authentication/schema";
 export * from "./dashboard/contract";

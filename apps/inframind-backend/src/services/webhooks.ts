@@ -1,4 +1,4 @@
-import prisma from '../db';
+import prisma from "../db";
 
 interface AlertLike {
   severity: string;
@@ -15,16 +15,16 @@ export const dispatchAlertWebhooks = async (
 ) => {
   if (alerts.length === 0) return;
 
-  const hasCritical = alerts.some((a) => a.severity === 'CRITICAL');
+  const hasCritical = alerts.some((a) => a.severity === "CRITICAL");
   const webhooks = await prisma.webhook.findMany({ where: { isActive: true } });
 
   for (const webhook of webhooks) {
-    const events = webhook.events.split(',').map((e) => e.trim());
-    if (!hasCritical && !events.includes('all')) continue;
+    const events = webhook.events.split(",").map((e) => e.trim());
+    if (!hasCritical && !events.includes("all")) continue;
 
     fetch(webhook.url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ server: serverName, alerts }),
     }).catch((e: Error) =>
       console.error(`Webhook ${webhook.name} failed:`, e.message),

@@ -1,41 +1,41 @@
-import type { AppRouteImplementation } from '@ts-rest/express';
-import { hasRole, type projectsContract } from '@inframind/contract';
-import prisma from '../db';
-import { currentUser, type SessionUser } from '../middleware/auth';
-import { created, forbidden, list, notFound, ok } from './helpers';
+import type { AppRouteImplementation } from "@ts-rest/express";
+import { hasRole, type projectsContract } from "@inframind/contract";
+import prisma from "../db";
+import { currentUser, type SessionUser } from "../middleware/auth";
+import { created, forbidden, list, notFound, ok } from "./helpers";
 
 type C = typeof projectsContract;
 
 /** Owners manage their projects; ADMIN and above manage all of them. */
 const findManageable = async (actor: SessionUser, id: string) => {
   const project = await prisma.project.findUnique({ where: { id } });
-  if (!project) return notFound('Project');
-  if (project.ownerId !== actor.id && !hasRole(actor.role, 'ADMIN')) {
-    return forbidden('Only the project owner or an admin can do that');
+  if (!project) return notFound("Project");
+  if (project.ownerId !== actor.id && !hasRole(actor.role, "ADMIN")) {
+    return forbidden("Only the project owner or an admin can do that");
   }
   return null;
 };
 
-export const getProjects: AppRouteImplementation<C['getProjects']> = async () =>
+export const getProjects: AppRouteImplementation<C["getProjects"]> = async () =>
   list(
     await prisma.project.findMany({
       include: { owner: true },
-      orderBy: { createdAt: 'asc' },
+      orderBy: { createdAt: "asc" },
     }),
   );
 
 export const getProjectById: AppRouteImplementation<
-  C['getProjectById']
+  C["getProjectById"]
 > = async ({ params }) => {
   const project = await prisma.project.findUnique({
     where: { id: params.id },
     include: { owner: true },
   });
-  return project ? ok(project) : notFound('Project');
+  return project ? ok(project) : notFound("Project");
 };
 
 export const createProject: AppRouteImplementation<
-  C['createProject']
+  C["createProject"]
 > = async ({ req, body }) =>
   created(
     await prisma.project.create({
@@ -44,7 +44,7 @@ export const createProject: AppRouteImplementation<
   );
 
 export const updateProject: AppRouteImplementation<
-  C['updateProject']
+  C["updateProject"]
 > = async ({ req, params, body }) => {
   const denied = await findManageable(currentUser(req), params.id);
   if (denied) return denied;
@@ -54,7 +54,7 @@ export const updateProject: AppRouteImplementation<
 };
 
 export const deleteProject: AppRouteImplementation<
-  C['deleteProject']
+  C["deleteProject"]
 > = async ({ req, params }) => {
   const denied = await findManageable(currentUser(req), params.id);
   if (denied) return denied;

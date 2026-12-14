@@ -11,6 +11,8 @@
   "scripts": {
     "dev:frontend": "yarn nx run inframind-frontend:dev",
     "dev:backend": "yarn nx run inframind-backend:dev",
+    "build:backend": "yarn nx run inframind-backend:build",
+    "start:backend": "yarn workspace inframind-backend start",
     "build:all": "yarn nx run-many -t build",
     "lint:all": "yarn nx run-many -t lint",
     "db:push": "yarn workspace inframind-backend prisma db push",

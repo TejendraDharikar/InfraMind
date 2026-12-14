@@ -2,9 +2,17 @@
 
 import { useState, useEffect, useMemo } from "react";
 import DashboardLayout from "../components/DashboardLayout";
-import { api, errorMessage, type Server, type ServerStatus } from "../lib/api";
-import { useSocketEvent } from "../lib/socket";
-import { SERVER_STATUS } from "../lib/status";
+import { Field, FormError } from "../components/AuthForm";
+import {
+  api,
+  errorMessage,
+  type AgentKey,
+  type Server,
+  type ServerStatus,
+} from "../lib/api";
+import { useAuth } from "../lib/auth";
+import { BACKEND_PUBLIC_URL, useSocketEvent } from "../lib/socket";
+import { formatTimeAgo, SERVER_STATUS } from "../lib/status";
 
 export default function ServersPage() {
   return (
@@ -14,34 +22,102 @@ export default function ServersPage() {
   );
 }
 
+const byName = (a: Server, b: Server) => a.name.localeCompare(b.name);
+
 function ServerInventory() {
+  const { can } = useAuth();
+  const canEdit = can("MEMBER");
+
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [servers, setServers] = useState<Server[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState<ServerStatus | "all">("all");
+  const [isAdding, setIsAdding] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [newKey, setNewKey] = useState<AgentKey | null>(null);
 
   useEffect(() => {
     api
       .getServers()
       .then(setServers)
-      .catch((err) => setError(errorMessage(err)))
+      .catch((err) => setLoadError(errorMessage(err)))
       .finally(() => setIsLoading(false));
   }, []);
 
-  useSocketEvent("server_updated", (updated) => {
-    setServers((prev) =>
-      prev.map((s) => (s.id === updated.id ? { ...updated, metrics: s.metrics } : s)),
-    );
-  });
+  /** Replaces a server, keeping its latest metric (updates don't carry it). */
+  const upsert = (updated: Server) =>
+    setServers((prev) => {
+      const existing = prev.find((s) => s.id === updated.id);
+      const merged = { ...updated, metrics: updated.metrics ?? existing?.metrics };
+      return existing
+        ? prev.map((s) => (s.id === updated.id ? merged : s))
+        : [...prev, merged].sort(byName);
+    });
+
+  useSocketEvent("server_updated", upsert);
   useSocketEvent("server_deleted", (id) => {
     setServers((prev) => prev.filter((s) => s.id !== id));
   });
   useSocketEvent("new_metric", (metric) => {
     setServers((prev) =>
-      prev.map((s) => (s.id === metric.serverId ? { ...s, metrics: [metric] } : s)),
+      prev.map((s) =>
+        s.id === metric.serverId
+          ? {
+              ...s,
+              metrics: [metric],
+              // Agent readings also mean the agent was just seen.
+              lastSeenAt: s.agentKeyPrefix ? metric.timestamp : s.lastSeenAt,
+            }
+          : s,
+      ),
     );
   });
+
+  const run = async (id: string, action: () => Promise<void>) => {
+    setBusyId(id);
+    setActionError(null);
+    try {
+      await action();
+    } catch (err) {
+      setActionError(errorMessage(err));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const connectAgent = (server: Server) => {
+    if (
+      server.agentKeyPrefix &&
+      !window.confirm(
+        `Create a new key for ${server.name}? The agent using ${server.agentKeyPrefix}… will stop being accepted.`,
+      )
+    )
+      return;
+    run(server.id, async () => {
+      const key = await api.createAgentKey(server.id);
+      upsert(key.server);
+      setNewKey(key);
+    });
+  };
+
+  const revokeKey = (server: Server) => {
+    if (!window.confirm(`Revoke the agent key for ${server.name}? Its agent will stop reporting.`)) return;
+    run(server.id, async () => {
+      upsert(await api.revokeAgentKey(server.id));
+      if (newKey?.server.id === server.id) setNewKey(null);
+    });
+  };
+
+  const remove = (server: Server) => {
+    if (!window.confirm(`Delete ${server.name} with all its metrics and alerts? This cannot be undone.`)) return;
+    run(server.id, async () => {
+      await api.deleteServer(server.id);
+      setServers((prev) => prev.filter((s) => s.id !== server.id));
+      if (newKey?.server.id === server.id) setNewKey(null);
+    });
+  };
 
   const filteredServers = useMemo(() => {
     const term = searchTerm.toLowerCase();
@@ -53,12 +129,16 @@ function ServerInventory() {
     );
   }, [servers, searchTerm, statusFilter]);
 
+  const columns = canEdit ? 7 : 6;
+
   return (
     <>
       <div className="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-white mb-2">Server Inventory</h1>
-          <p className="text-slate-400">View and manage all your tracked infrastructure.</p>
+          <p className="text-slate-400">
+            Track your infrastructure. Connect an agent to a server to stream its real usage.
+          </p>
         </div>
 
         <div className="flex flex-col sm:flex-row gap-3">
@@ -84,8 +164,34 @@ function ServerInventory() {
               </option>
             ))}
           </select>
+          {canEdit && !isAdding && (
+            <button
+              onClick={() => setIsAdding(true)}
+              className="bg-electric-blue/20 hover:bg-electric-blue/30 text-electric-blue border border-electric-blue/50 font-medium px-4 py-2 rounded-lg transition-colors text-sm whitespace-nowrap"
+            >
+              + Add Server
+            </button>
+          )}
         </div>
       </div>
+
+      {actionError && (
+        <div className="mb-6">
+          <FormError message={actionError} />
+        </div>
+      )}
+
+      {isAdding && (
+        <NewServerForm
+          onCancel={() => setIsAdding(false)}
+          onCreated={(server) => {
+            upsert(server);
+            setIsAdding(false);
+          }}
+        />
+      )}
+
+      {newKey && <AgentKeyPanel agentKey={newKey} onClose={() => setNewKey(null)} />}
 
       <div className="glass-card overflow-hidden">
         <div className="overflow-x-auto">
@@ -95,31 +201,36 @@ function ServerInventory() {
                 <th className="py-4 px-6 font-semibold text-slate-300 text-sm">Server Name</th>
                 <th className="py-4 px-6 font-semibold text-slate-300 text-sm">Host</th>
                 <th className="py-4 px-6 font-semibold text-slate-300 text-sm">Status</th>
+                <th className="py-4 px-6 font-semibold text-slate-300 text-sm">Agent</th>
                 <th className="py-4 px-6 font-semibold text-slate-300 text-sm">CPU</th>
                 <th className="py-4 px-6 font-semibold text-slate-300 text-sm">Memory</th>
+                {canEdit && <th className="py-4 px-6" />}
               </tr>
             </thead>
             <tbody className="divide-y divide-white/5">
               {isLoading ? (
                 <tr>
-                  <td colSpan={5} className="py-10 text-center text-slate-500">Loading servers...</td>
+                  <td colSpan={columns} className="py-10 text-center text-slate-500">Loading servers...</td>
                 </tr>
-              ) : error ? (
+              ) : loadError ? (
                 <tr>
-                  <td colSpan={5} className="py-10 text-center text-red-400">
-                    Couldn&apos;t load servers: {error}
+                  <td colSpan={columns} className="py-10 text-center text-red-400">
+                    Couldn&apos;t load servers: {loadError}
                   </td>
                 </tr>
               ) : filteredServers.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-10 text-center text-slate-500">
-                    No servers found matching your criteria.
+                  <td colSpan={columns} className="py-10 text-center text-slate-500">
+                    {servers.length === 0
+                      ? "No servers yet. Add one, then connect its agent."
+                      : "No servers found matching your criteria."}
                   </td>
                 </tr>
               ) : (
                 filteredServers.map((server) => {
                   const status = SERVER_STATUS[server.status];
                   const latest = server.metrics?.[0];
+                  const busy = busyId === server.id;
 
                   return (
                     <tr key={server.id} className="hover:bg-white/[0.02] transition-colors group">
@@ -135,12 +246,32 @@ function ServerInventory() {
                           {status.label}
                         </div>
                       </td>
+                      <td className="py-4 px-6">
+                        <AgentState server={server} />
+                      </td>
                       <td className="py-4 px-6 text-slate-300">
                         {latest ? <UsageBar value={latest.cpuUsage} color="bg-electric-blue" /> : "—"}
                       </td>
                       <td className="py-4 px-6 text-slate-300">
                         {latest ? <UsageBar value={latest.memoryUsage} color="bg-electric-cyan" /> : "—"}
                       </td>
+                      {canEdit && (
+                        <td className="py-4 px-6">
+                          <div className="flex justify-end gap-2 whitespace-nowrap">
+                            <RowButton onClick={() => connectAgent(server)} disabled={busy}>
+                              {server.agentKeyPrefix ? "New key" : "Connect agent"}
+                            </RowButton>
+                            {server.agentKeyPrefix && (
+                              <RowButton onClick={() => revokeKey(server)} disabled={busy} danger>
+                                Revoke
+                              </RowButton>
+                            )}
+                            <RowButton onClick={() => remove(server)} disabled={busy} danger>
+                              Delete
+                            </RowButton>
+                          </div>
+                        </td>
+                      )}
                     </tr>
                   );
                 })
@@ -150,6 +281,139 @@ function ServerInventory() {
         </div>
       </div>
     </>
+  );
+}
+
+function AgentState({ server }: { server: Server }) {
+  if (!server.agentKeyPrefix) {
+    return <span className="text-sm text-slate-500">Not connected</span>;
+  }
+  return (
+    <div className="text-sm">
+      <p className={server.lastSeenAt ? "text-slate-300" : "text-amber-400"}>
+        {server.lastSeenAt ? `Reported ${formatTimeAgo(server.lastSeenAt).toLowerCase()}` : "Waiting for first report"}
+      </p>
+      <p className="text-xs text-slate-500 font-mono">{server.agentKeyPrefix}…</p>
+    </div>
+  );
+}
+
+function RowButton({
+  danger,
+  ...props
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { danger?: boolean }) {
+  return (
+    <button
+      {...props}
+      className={`text-sm font-medium px-3 py-1.5 rounded-lg border transition-colors disabled:opacity-50 ${
+        danger
+          ? "border-red-500/30 text-red-400 hover:bg-red-500/10"
+          : "border-white/10 text-slate-300 hover:bg-white/5"
+      }`}
+    />
+  );
+}
+
+function NewServerForm({
+  onCreated,
+  onCancel,
+}: {
+  onCreated: (server: Server) => void;
+  onCancel: () => void;
+}) {
+  const [name, setName] = useState("");
+  const [hostName, setHostName] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      onCreated(await api.createServer({ name: name.trim(), hostName: hostName.trim(), status: "ONLINE" }));
+    } catch (err) {
+      setError(errorMessage(err));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="glass-card mb-6 p-5 space-y-4">
+      <h3 className="font-medium text-slate-200">New server</h3>
+      <FormError message={error} />
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <Field label="Name" required placeholder="web-prod-01" value={name} onChange={(e) => setName(e.target.value)} />
+        <Field
+          label="Host"
+          required
+          placeholder="10.0.1.10 or web-01.example.com"
+          value={hostName}
+          onChange={(e) => setHostName(e.target.value)}
+        />
+      </div>
+      <div className="flex gap-3 justify-end">
+        <button type="button" onClick={onCancel} className="text-slate-400 hover:text-white px-4 py-2 text-sm font-medium">
+          Cancel
+        </button>
+        <button
+          type="submit"
+          disabled={busy}
+          className="bg-electric-blue hover:bg-blue-500 text-white px-5 py-2 text-sm font-medium rounded-lg transition-colors disabled:opacity-50"
+        >
+          {busy ? "Adding..." : "Add server"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** Shows a new agent key once, with the command that starts the agent. */
+function AgentKeyPanel({ agentKey, onClose }: { agentKey: AgentKey; onClose: () => void }) {
+  const [copied, setCopied] = useState(false);
+  const command =
+    `INFRAMIND_URL=${BACKEND_PUBLIC_URL} \\\n` +
+    `INFRAMIND_AGENT_KEY=${agentKey.key} \\\n` +
+    `node agent/inframind-agent.mjs`;
+
+  const copy = async () => {
+    await navigator.clipboard.writeText(command);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  return (
+    <section aria-label="New agent key" className="glass-card mb-6 p-5 border border-electric-blue/30 space-y-3">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h3 className="font-medium text-slate-200">Agent key for {agentKey.server.name}</h3>
+          <p className="text-sm text-amber-400 mt-1">
+            Copy it now: it won&apos;t be shown again. Anyone with it can send readings for this server.
+          </p>
+        </div>
+        <button onClick={onClose} className="text-slate-400 hover:text-white text-sm font-medium">
+          Done
+        </button>
+      </div>
+      <p className="text-sm text-slate-400">
+        Run this on the server (Node.js 18.15+), from a copy of this repository or with just{" "}
+        <code className="text-slate-300">agent/inframind-agent.mjs</code>:
+      </p>
+      <pre data-testid="agent-command" className="bg-navy-900 border border-white/10 rounded-lg p-4 text-sm text-slate-200 font-mono overflow-x-auto">
+        {command}
+      </pre>
+      <div className="flex items-center gap-3">
+        <button
+          onClick={copy}
+          className="bg-electric-blue hover:bg-blue-500 text-white px-4 py-2 text-sm font-medium rounded-lg transition-colors"
+        >
+          {copied ? "Copied" : "Copy command"}
+        </button>
+        <span className="text-xs text-slate-500">
+          If the agent stops reporting, the server is marked offline after a couple of minutes.
+        </span>
+      </div>
+    </section>
   );
 }
 
