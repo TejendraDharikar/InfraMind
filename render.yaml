@@ -15,7 +15,9 @@ services:
     # (slow first request, and the offline monitor pauses); "starter" stays up.
     plan: free
     healthCheckPath: /api/health
-    autoDeploy: true
+    # Deploys come from GitHub Actions (.github/workflows/ci.yml) after CI
+    # passes on main, through the service's deploy hook.
+    autoDeploy: false
     buildFilter:
       paths:
         - apps/inframind-backend/**
