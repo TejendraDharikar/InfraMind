@@ -8,7 +8,9 @@ services:
     dockerfilePath: ./apps/inframind-backend/Dockerfile
     dockerContext: .
     branch: main
-    region: oregon
+    # Same region as the Neon database (aws-ap-southeast-1) and the Vercel
+    # functions (sin1). Render can't move a service once it exists.
+    region: singapore
     # Data lives in Neon, so no disk is needed. "free" spins down when idle
     # (slow first request, and the offline monitor pauses); "starter" stays up.
     plan: free
