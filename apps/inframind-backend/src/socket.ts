@@ -1,6 +1,6 @@
 import { Server as SocketServer } from "socket.io";
 import { Server as HttpServer } from "http";
-import { userFromToken } from "./middleware/auth";
+import { userFromSocketToken, userFromToken } from "./middleware/auth";
 import { readCookie, SESSION_COOKIE } from "./services/auth";
 
 let io: SocketServer | null = null;
@@ -10,12 +10,18 @@ export const initSocket = (httpServer: HttpServer, corsOrigin: string) => {
     cors: { origin: corsOrigin, credentials: true },
   });
 
-  // Only signed-in users receive live updates. Browsers send the session
-  // cookie when the client connects with `withCredentials: true`.
+  // Only signed-in users receive live updates. In production the frontend
+  // (Vercel) and backend (Render) are different sites, so the browser can't
+  // send the session cookie here: it passes a short-lived token from
+  // POST /api/auth/socket-token as `auth.token`. The cookie still works when
+  // both share an origin (local dev, tests).
   io.use(async (socket, next) => {
     try {
-      const token = readCookie(socket.handshake.headers.cookie, SESSION_COOKIE);
-      const user = await userFromToken(token);
+      const user =
+        (await userFromSocketToken(socket.handshake.auth?.token)) ??
+        (await userFromToken(
+          readCookie(socket.handshake.headers.cookie, SESSION_COOKIE),
+        ));
       if (!user) return next(new Error("Authentication required"));
       socket.data.userId = user.id;
       next();

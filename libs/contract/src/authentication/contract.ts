@@ -4,6 +4,7 @@ import {
   LoginBodySchema,
   RegisterBodySchema,
   SessionResponseSchema,
+  SocketTokenResponseSchema,
 } from "./schema";
 
 const c = initContract();
@@ -39,6 +40,14 @@ export const authenticationContract = c.router(
       path: "/auth/me",
       responses: { 200: SessionResponseSchema },
       summary: "The signed-in user",
+    },
+    socketToken: {
+      method: "POST",
+      path: "/auth/socket-token",
+      body: c.noBody(),
+      responses: { 200: SocketTokenResponseSchema },
+      summary:
+        "A short-lived token for the Socket.io handshake (pass as auth.token)",
     },
   },
   { commonResponses: commonErrorResponses },

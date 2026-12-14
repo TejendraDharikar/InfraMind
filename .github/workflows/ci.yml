@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Lint, type check, test, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: yarn
+
+      - name: Install
+        run: yarn install --frozen-lockfile
+
+      # Builds the contract, then the backend (prisma generate + tsc, which
+      # type checks it) and the frontend (next build, which type checks it).
+      # The backend imports the compiled contract, so this runs before lint
+      # and tests.
+      - name: Build
+        run: yarn build:all
+
+      - name: Lint
+        run: yarn lint:all
+
+      # The tests mock the database and set their own JWT_SECRET, so no
+      # Postgres or secrets are needed here.
+      - name: Test
+        run: yarn nx run inframind-backend:test

@@ -7,6 +7,11 @@ import {
   useUserDirectory,
 } from "./support";
 import { hashPassword } from "../services/password";
+import {
+  SESSION_COOKIE,
+  verifySession,
+  verifySocketToken,
+} from "../services/auth";
 
 jest.mock("../db", () => ({
   __esModule: true,
@@ -145,5 +150,27 @@ describe("me", () => {
   it("rejects a token signed with another secret", async () => {
     const forged = sessionCookie("member").replace(/\.[^.]+$/, ".forged");
     await clientFor(app).get("/api/auth/me").set("Cookie", forged).expect(401);
+  });
+});
+
+describe("socket token", () => {
+  it("needs a session", async () => {
+    await clientFor(app).post("/api/auth/socket-token").expect(401);
+  });
+
+  it("issues a short-lived token that is not a session", async () => {
+    const res = await clientFor(app, accounts.viewer)
+      .post("/api/auth/socket-token")
+      .expect(200);
+    expect(res.body.data.expiresIn).toBe(60);
+    const { token } = res.body.data;
+    expect(verifySocketToken(token)).toBe(accounts.viewer.id);
+
+    // Usable for the socket handshake only, never as the session cookie.
+    expect(verifySession(token)).toBeNull();
+    await clientFor(app)
+      .get("/api/auth/me")
+      .set("Cookie", `${SESSION_COOKIE}=${token}`)
+      .expect(401);
   });
 });
