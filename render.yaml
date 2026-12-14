@@ -1,0 +1,41 @@
+# Render Blueprint for the Inframind backend (the frontend is on Vercel).
+# Render dashboard → New → Blueprint → pick this repo.
+services:
+  - type: web
+    name: inframind-backend
+    runtime: docker
+    # The Dockerfile builds from the repo root (monorepo: needs libs/contract)
+    dockerfilePath: ./apps/inframind-backend/Dockerfile
+    dockerContext: .
+    branch: main
+    region: oregon
+    # Data lives in Neon, so no disk is needed. "free" spins down when idle
+    # (slow first request, and the offline monitor pauses); "starter" stays up.
+    plan: free
+    healthCheckPath: /api/health
+    autoDeploy: true
+    buildFilter:
+      paths:
+        - apps/inframind-backend/**
+        - libs/contract/**
+        - package.json
+        - yarn.lock
+        - nx.json
+        - render.yaml
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Neon: `neon connection-string --pooled` / `neon connection-string`
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_URL_UNPOOLED
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      # Your Vercel URL, exactly, no trailing slash: https://<app>.vercel.app
+      - key: FRONTEND_ORIGIN
+        sync: false
+      # Browser → Vercel rewrite → Render proxy → app: the client IP is the
+      # second hop from the right in X-Forwarded-For. Used by the login rate limit.
+      - key: TRUST_PROXY
+        value: "2"

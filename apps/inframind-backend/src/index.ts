@@ -18,12 +18,22 @@ initSocket(httpServer, frontendOrigin);
 
 // Trust X-Forwarded-For only from a proxy on this machine (the Next.js dev
 // rewrite), so rate limits see real client IPs. Override with TRUST_PROXY.
-app.set("trust proxy", process.env.TRUST_PROXY ?? "loopback");
+// A number means "trust this many hops" (e.g. 2 behind Vercel + Render).
+const trustProxy = process.env.TRUST_PROXY ?? "loopback";
+app.set(
+  "trust proxy",
+  /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy,
+);
 app.use(cors({ origin: frontendOrigin, credentials: true }));
 app.use(express.json());
 
 // API docs, generated from the shared contract
-const openApiDocument = buildOpenApiDocument(`http://localhost:${port}`);
+// PUBLIC_URL overrides; Render sets RENDER_EXTERNAL_URL automatically.
+const publicUrl =
+  process.env.PUBLIC_URL ||
+  process.env.RENDER_EXTERNAL_URL ||
+  `http://localhost:${port}`;
+const openApiDocument = buildOpenApiDocument(publicUrl);
 app.get("/api-docs.json", (_req: Request, res: Response) => {
   res.json(openApiDocument);
 });

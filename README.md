@@ -229,7 +229,8 @@ Backend variables, read from `apps/inframind-backend/.env`:
 
 | Variable | Required | Default | Purpose |
 | --- | --- | --- | --- |
-| `DATABASE_URL` | yes | – | Prisma connection string, e.g. `file:./dev.db` |
+| `DATABASE_URL` | yes | – | Neon Postgres pooled connection string (`-pooler` host), used by the app |
+| `DATABASE_URL_UNPOOLED` | yes | – | Neon direct connection string, used by Prisma Migrate |
 | `JWT_SECRET` | yes | – | Signs session tokens. Random, 32+ characters |
 | `PORT` | no | `5000` | HTTP port |
 | `FRONTEND_ORIGIN` | no | `http://localhost:3000` | Origin allowed by CORS and Socket.io |

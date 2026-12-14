@@ -1,27 +1,53 @@
-version: '3.8'
-
+# Local full stack. Production: backend on Render (render.yaml), frontend on Vercel.
+#   JWT_SECRET=$(openssl rand -hex 32) docker compose up --build
+# Host ports default to 3000/5000; override with FRONTEND_PORT / BACKEND_PORT.
 services:
+  # Local Postgres, so Docker runs never touch the Neon production branch.
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: inframind
+      POSTGRES_PASSWORD: inframind
+      POSTGRES_DB: inframind
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U inframind"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
   backend:
     build:
       context: .
       dockerfile: apps/inframind-backend/Dockerfile
     ports:
-      - "5000:5000"
-    volumes:
-      - backend_db:/app/apps/inframind-backend/prisma
-    env_file:
-      - .env
+      - "${BACKEND_PORT:-5000}:5000"
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET (openssl rand -hex 32)}
+      FRONTEND_ORIGIN: http://localhost:${FRONTEND_PORT:-3000}
+      DATABASE_URL: postgresql://inframind:inframind@db:5432/inframind
+      DATABASE_URL_UNPOOLED: postgresql://inframind:inframind@db:5432/inframind
+      # Requests arrive through the frontend container's /api proxy
+      TRUST_PROXY: uniquelocal
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
 
   frontend:
     build:
       context: .
       dockerfile: apps/inframind-frontend/Dockerfile
+      args:
+        BACKEND_URL: http://backend:5000
+        NEXT_PUBLIC_BACKEND_URL: http://localhost:${BACKEND_PORT:-5000}
     ports:
-      - "3000:3000"
-    env_file:
-      - .env
+      - "${FRONTEND_PORT:-3000}:3000"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
 
 volumes:
-  backend_db:
+  db_data:

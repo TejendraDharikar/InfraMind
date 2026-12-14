@@ -19,7 +19,8 @@ module.exports = {
   rules: {
     // Example custom rules – feel free to adjust
     "@typescript-eslint/no-explicit-any": "off",
-    "prettier/prettier": ["error", { "singleQuote": true, "trailingComma": "all" }]
+    // Matches the existing code style: double quotes, trailing commas.
+    "prettier/prettier": ["error", { singleQuote: false, trailingComma: "all" }],
   },
   ignorePatterns: ["dist/", "node_modules/"],
 };

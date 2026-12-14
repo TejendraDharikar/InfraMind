@@ -29,6 +29,8 @@
     "nx": "^20"
   },
   "dependencies": {
+    "@neon/config": "^1.14.20",
+    "@neon/env": "^2.1.23",
     "@ts-rest/core": "^3.52.1",
     "yarn": "^1.22.22",
     "zod": "^3.25.76"
