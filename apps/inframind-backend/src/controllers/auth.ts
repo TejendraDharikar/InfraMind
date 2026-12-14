@@ -2,7 +2,12 @@ import type { AppRouteImplementation } from "@ts-rest/express";
 import type { authenticationContract } from "@inframind/contract";
 import prisma from "../db";
 import { currentUser } from "../middleware/auth";
-import { endSession, startSession } from "../services/auth";
+import {
+  endSession,
+  signSocketToken,
+  SOCKET_TOKEN_TTL_SECONDS,
+  startSession,
+} from "../services/auth";
 import {
   burnPasswordCheck,
   hashPassword,
@@ -76,3 +81,11 @@ export const logout: AppRouteImplementation<C["logout"]> = async ({ res }) => {
 
 export const me: AppRouteImplementation<C["me"]> = async ({ req }) =>
   ok(currentUser(req));
+
+export const socketToken: AppRouteImplementation<C["socketToken"]> = async ({
+  req,
+}) =>
+  ok({
+    token: signSocketToken(currentUser(req).id),
+    expiresIn: SOCKET_TOKEN_TTL_SECONDS,
+  });

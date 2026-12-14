@@ -115,6 +115,9 @@ export const api = {
   register: (body: TRegisterBodySchema) =>
     unwrap(client.authentication.register({ body })).then(data),
   logout: () => unwrap(client.authentication.logout()),
+  /** A short-lived token for the Socket.io handshake (see lib/socket.tsx). */
+  socketToken: () =>
+    unwrap(client.authentication.socketToken()).then(data),
 
   // Dashboard
   getDashboardSummary: () =>

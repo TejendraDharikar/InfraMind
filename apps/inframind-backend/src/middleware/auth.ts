@@ -3,7 +3,11 @@ import type { Server, User } from "@prisma/client";
 import { hasRole, type RouteAccess } from "@inframind/contract";
 import prisma from "../db";
 import { agentKeyFromHeader, hashAgentKey } from "../services/agent-keys";
-import { SESSION_COOKIE, verifySession } from "../services/auth";
+import {
+  SESSION_COOKIE,
+  verifySession,
+  verifySocketToken,
+} from "../services/auth";
 
 export type SessionUser = Omit<User, "passwordHash">;
 export type AgentServer = Omit<Server, "agentKeyHash">;
@@ -19,12 +23,16 @@ declare global {
   }
 }
 
+const findUser = (userId: string | null) =>
+  userId ? prisma.user.findUnique({ where: { id: userId } }) : null;
+
 /** Loads the user for a session token, or null if invalid or the user is gone. */
-export const userFromToken = async (token: string | undefined) => {
-  const userId = token ? verifySession(token) : null;
-  if (!userId) return null;
-  return prisma.user.findUnique({ where: { id: userId } });
-};
+export const userFromToken = async (token: string | undefined) =>
+  findUser(token ? verifySession(token) : null);
+
+/** Loads the user for a socket handshake token, or null. */
+export const userFromSocketToken = async (token: unknown) =>
+  findUser(typeof token === "string" ? verifySocketToken(token) : null);
 
 /**
  * Attaches `req.user` when the request carries a valid session cookie, and

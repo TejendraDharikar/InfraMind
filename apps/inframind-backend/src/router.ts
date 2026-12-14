@@ -33,6 +33,7 @@ const authRouter = s.router(contract.authentication, {
   login: auth.login,
   logout: auth.logout,
   me: auth.me,
+  socketToken: auth.socketToken,
 });
 
 const inframindRouter = s.router(contract.inframind, {
