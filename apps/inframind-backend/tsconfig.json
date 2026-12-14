@@ -5,7 +5,7 @@
     "lib": [
       "ES2020"
     ],
-    "outDir": "../../dist/apps/inframind-backend/dist",
+    "outDir": "./dist",
     "rootDir": "./src",
     "strict": true,
     "esModuleInterop": true,
@@ -21,6 +21,6 @@
   ],
   "exclude": [
     "node_modules",
-    "../../dist/apps/inframind-backend/dist"
+    "dist"
   ]
 }
