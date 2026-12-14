@@ -1,23 +1,24 @@
-import express, { ErrorRequestHandler, Response, Router } from 'express';
-import cookieParser from 'cookie-parser';
-import { rateLimit } from 'express-rate-limit';
+import express, { ErrorRequestHandler, Response, Router } from "express";
+import cookieParser from "cookie-parser";
+import { rateLimit } from "express-rate-limit";
 import {
   createExpressEndpoints,
   initServer,
   RequestValidationError,
-} from '@ts-rest/express';
-import { Prisma } from '@prisma/client';
-import { contract } from '@inframind/contract';
-import { authenticate, authorize } from './middleware/auth';
-import * as alerts from './controllers/alerts';
-import * as auth from './controllers/auth';
-import * as dashboard from './controllers/dashboard';
-import * as metrics from './controllers/metrics';
-import * as projects from './controllers/projects';
-import * as servers from './controllers/servers';
-import * as subscriptions from './controllers/subscriptions';
-import * as users from './controllers/users';
-import * as webhooks from './controllers/webhooks';
+} from "@ts-rest/express";
+import { Prisma } from "@prisma/client";
+import { contract } from "@inframind/contract";
+import { authenticate, authorize } from "./middleware/auth";
+import * as agent from "./controllers/agent";
+import * as alerts from "./controllers/alerts";
+import * as auth from "./controllers/auth";
+import * as dashboard from "./controllers/dashboard";
+import * as metrics from "./controllers/metrics";
+import * as projects from "./controllers/projects";
+import * as servers from "./controllers/servers";
+import * as subscriptions from "./controllers/subscriptions";
+import * as users from "./controllers/users";
+import * as webhooks from "./controllers/webhooks";
 
 /**
  * Implements the shared contract from @inframind/contract.
@@ -40,6 +41,8 @@ const inframindRouter = s.router(contract.inframind, {
   createServer: servers.createServer,
   updateServer: servers.updateServer,
   deleteServer: servers.deleteServer,
+  createAgentKey: servers.createAgentKey,
+  revokeAgentKey: servers.revokeAgentKey,
 
   getMetrics: metrics.getMetrics,
   getMetricById: metrics.getMetricById,
@@ -57,6 +60,10 @@ const inframindRouter = s.router(contract.inframind, {
   updateWebhook: webhooks.updateWebhook,
   toggleWebhook: webhooks.toggleWebhook,
   deleteWebhook: webhooks.deleteWebhook,
+});
+
+const agentRouter = s.router(contract.agent, {
+  reportMetrics: agent.reportMetrics,
 });
 
 const dashboardRouter = s.router(contract.dashboard, {
@@ -93,7 +100,7 @@ const onValidationError = (
 ) => {
   res.status(400).json({
     success: false,
-    error: 'Validation failed',
+    error: "Validation failed",
     details: {
       pathParams: err.pathParams?.issues,
       query: err.query?.issues,
@@ -104,7 +111,7 @@ const onValidationError = (
 
 const endpointOptions = {
   logInitialization: false,
-  // Enforces each route's access metadata (public / signed in / minRole).
+  // Enforces each route's access metadata (public / signed in / minRole / agent).
   globalMiddleware: [authorize],
   // Reject (500) any response that drifts from the contract, and strip
   // fields the contract does not declare.
@@ -118,39 +125,39 @@ const endpointOptions = {
 const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   if (err instanceof Prisma.PrismaClientKnownRequestError) {
     switch (err.code) {
-      case 'P2025': // record to update/delete does not exist
-        res.status(404).json({ success: false, error: 'Record not found' });
+      case "P2025": // record to update/delete does not exist
+        res.status(404).json({ success: false, error: "Record not found" });
         return;
-      case 'P2002': // unique constraint
+      case "P2002": // unique constraint
         res.status(409).json({
           success: false,
-          error: 'A record with that value already exists',
+          error: "A record with that value already exists",
           details: err.meta?.target,
         });
         return;
-      case 'P2003': // foreign key constraint
+      case "P2003": // foreign key constraint
         res.status(400).json({
           success: false,
-          error: 'This would break a link to a related record',
+          error: "This would break a link to a related record",
           details: err.meta?.field_name,
         });
         return;
     }
   }
-  console.error('Unhandled error:', err);
-  res.status(500).json({ success: false, error: 'Internal server error' });
+  console.error("Unhandled error:", err);
+  res.status(500).json({ success: false, error: "Internal server error" });
 };
 
 /** Slows down password guessing: 20 attempts per 15 minutes per client IP. */
 const authRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: Number(process.env.AUTH_RATE_LIMIT) || 20,
-  standardHeaders: 'draft-8',
+  standardHeaders: "draft-8",
   legacyHeaders: false,
   handler: (_req, res) => {
     res.status(429).json({
       success: false,
-      error: 'Too many attempts, please try again later',
+      error: "Too many attempts, please try again later",
     });
   },
 });
@@ -159,7 +166,9 @@ const router: Router = express.Router();
 
 router.use(cookieParser());
 router.use(authenticate);
-router.use(['/auth/login', '/auth/register'], authRateLimit);
+router.use(["/auth/login", "/auth/register"], authRateLimit);
+
+createExpressEndpoints(contract.agent, agentRouter, router, endpointOptions);
 
 createExpressEndpoints(
   contract.authentication,

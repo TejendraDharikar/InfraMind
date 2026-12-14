@@ -32,8 +32,10 @@ export const commonErrorResponses = {
  * Routes without metadata require a signed-in user of any role.
  *   { public: true }      no session needed
  *   { minRole: "ADMIN" }  signed in with at least this role
+ *   { agent: true }       a server's agent key (`Authorization: Bearer imk_…`)
+ *                         instead of a session
  */
-export type RouteAccess = { public?: true; minRole?: TRole };
+export type RouteAccess = { public?: true; minRole?: TRole; agent?: true };
 
 export const access = <T extends RouteAccess>(rule: T) => rule;
 

@@ -7,11 +7,11 @@ import {
   prismaError,
   prismaMock,
   useUserDirectory,
-} from './support';
+} from "./support";
 
-jest.mock('../db', () => ({
+jest.mock("../db", () => ({
   __esModule: true,
-  default: jest.requireActual('./support').prismaMock,
+  default: jest.requireActual("./support").prismaMock,
 }));
 
 const app = buildApp();
@@ -22,218 +22,218 @@ const { project, subscription } = fixtures;
 
 beforeEach(() => useUserDirectory());
 
-describe('users', () => {
-  it('lists users in the envelope with ISO dates', async () => {
+describe("users", () => {
+  it("lists users in the envelope with ISO dates", async () => {
     prismaMock.user.findMany.mockResolvedValue([accounts.admin]);
-    const res = await asAdmin.get('/api/users').expect(200);
+    const res = await asAdmin.get("/api/users").expect(200);
     expect(res.body).toMatchObject({
       success: true,
-      data: [{ ...accounts.admin, createdAt: '2026-11-01T00:00:00.000Z' }],
+      data: [{ ...accounts.admin, createdAt: "2026-11-01T00:00:00.000Z" }],
     });
   });
 
-  it('is closed to MEMBER and to anonymous callers', async () => {
-    await asMember.get('/api/users').expect(403);
-    await clientFor(app).get('/api/users').expect(401);
+  it("is closed to MEMBER and to anonymous callers", async () => {
+    await asMember.get("/api/users").expect(403);
+    await clientFor(app).get("/api/users").expect(401);
   });
 
-  it('returns 404 for an unknown user', async () => {
-    const res = await asAdmin.get('/api/users/nope').expect(404);
-    expect(res.body).toEqual({ success: false, error: 'User not found' });
+  it("returns 404 for an unknown user", async () => {
+    const res = await asAdmin.get("/api/users/nope").expect(404);
+    expect(res.body).toEqual({ success: false, error: "User not found" });
   });
 
-  it('creates a user with a hashed password, defaulting role to MEMBER', async () => {
+  it("creates a user with a hashed password, defaulting role to MEMBER", async () => {
     prismaMock.user.create.mockResolvedValue(accounts.member);
     await asAdmin
-      .post('/api/users')
-      .send({ email: 'New@Inframind.io', password: 'correct-horse' })
+      .post("/api/users")
+      .send({ email: "New@Inframind.io", password: "correct-horse" })
       .expect(201);
     const { data } = prismaMock.user.create.mock.calls[0][0];
-    expect(data).toMatchObject({ email: 'new@inframind.io', role: 'MEMBER' });
+    expect(data).toMatchObject({ email: "new@inframind.io", role: "MEMBER" });
     expect(data.passwordHash).toMatch(/^scrypt\$/);
-    expect(data).not.toHaveProperty('password');
+    expect(data).not.toHaveProperty("password");
   });
 
-  it('rejects an invalid email with 400 and details', async () => {
+  it("rejects an invalid email with 400 and details", async () => {
     const res = await asAdmin
-      .post('/api/users')
-      .send({ email: 'not-an-email', password: 'correct-horse' })
+      .post("/api/users")
+      .send({ email: "not-an-email", password: "correct-horse" })
       .expect(400);
-    expect(res.body.error).toBe('Validation failed');
-    expect(res.body.details.body[0].path).toEqual(['email']);
+    expect(res.body.error).toBe("Validation failed");
+    expect(res.body.details.body[0].path).toEqual(["email"]);
     expect(prismaMock.user.create).not.toHaveBeenCalled();
   });
 
-  it('maps a duplicate email to 409', async () => {
+  it("maps a duplicate email to 409", async () => {
     prismaMock.user.create.mockRejectedValue(
-      prismaError('P2002', { target: ['email'] }),
+      prismaError("P2002", { target: ["email"] }),
     );
     const res = await asAdmin
-      .post('/api/users')
-      .send({ email: 'member@inframind.io', password: 'correct-horse' })
+      .post("/api/users")
+      .send({ email: "member@inframind.io", password: "correct-horse" })
       .expect(409);
-    expect(res.body.details).toEqual(['email']);
+    expect(res.body.details).toEqual(["email"]);
   });
 
-  it('stops an ADMIN from creating or promoting to ADMIN', async () => {
+  it("stops an ADMIN from creating or promoting to ADMIN", async () => {
     await asAdmin
-      .post('/api/users')
+      .post("/api/users")
       .send({
-        email: 'x@inframind.io',
-        password: 'correct-horse',
-        role: 'ADMIN',
+        email: "x@inframind.io",
+        password: "correct-horse",
+        role: "ADMIN",
       })
       .expect(403);
-    await asAdmin.put('/api/users/member').send({ role: 'ADMIN' }).expect(403);
+    await asAdmin.put("/api/users/member").send({ role: "ADMIN" }).expect(403);
     expect(prismaMock.user.create).not.toHaveBeenCalled();
     expect(prismaMock.user.update).not.toHaveBeenCalled();
   });
 
-  it('lets a SUPER_ADMIN promote a MEMBER to ADMIN', async () => {
+  it("lets a SUPER_ADMIN promote a MEMBER to ADMIN", async () => {
     prismaMock.user.update.mockResolvedValue({
       ...accounts.member,
-      role: 'ADMIN',
+      role: "ADMIN",
     });
     const res = await asSuper
-      .put('/api/users/member')
-      .send({ role: 'ADMIN' })
+      .put("/api/users/member")
+      .send({ role: "ADMIN" })
       .expect(200);
-    expect(res.body.data.role).toBe('ADMIN');
+    expect(res.body.data.role).toBe("ADMIN");
   });
 
-  it('stops an ADMIN from managing a SUPER_ADMIN', async () => {
-    await asAdmin.put('/api/users/super').send({ name: 'x' }).expect(403);
-    await asAdmin.delete('/api/users/super').expect(403);
+  it("stops an ADMIN from managing a SUPER_ADMIN", async () => {
+    await asAdmin.put("/api/users/super").send({ name: "x" }).expect(403);
+    await asAdmin.delete("/api/users/super").expect(403);
   });
 
-  it('lets users rename themselves but not change their own role', async () => {
+  it("lets users rename themselves but not change their own role", async () => {
     prismaMock.user.update.mockResolvedValue({
       ...accounts.admin,
-      name: 'Ada',
+      name: "Ada",
     });
-    await asAdmin.put('/api/users/admin').send({ name: 'Ada' }).expect(200);
-    await asAdmin.put('/api/users/admin').send({ role: 'VIEWER' }).expect(403);
+    await asAdmin.put("/api/users/admin").send({ name: "Ada" }).expect(200);
+    await asAdmin.put("/api/users/admin").send({ role: "VIEWER" }).expect(403);
   });
 
-  it('refuses to delete your own account', async () => {
-    const res = await asSuper.delete('/api/users/super').expect(403);
-    expect(res.body.error).toBe('You cannot delete your own account');
+  it("refuses to delete your own account", async () => {
+    const res = await asSuper.delete("/api/users/super").expect(403);
+    expect(res.body.error).toBe("You cannot delete your own account");
   });
 
-  it('deletes a user ranked below you', async () => {
+  it("deletes a user ranked below you", async () => {
     prismaMock.user.delete.mockResolvedValue(accounts.viewer);
-    await asAdmin.delete('/api/users/viewer').expect(200);
+    await asAdmin.delete("/api/users/viewer").expect(200);
     expect(prismaMock.user.delete).toHaveBeenCalledWith({
-      where: { id: 'viewer' },
+      where: { id: "viewer" },
     });
   });
 
-  it('maps deleting a user that still owns records to 400', async () => {
-    prismaMock.user.delete.mockRejectedValue(prismaError('P2003'));
-    await asAdmin.delete('/api/users/member').expect(400);
+  it("maps deleting a user that still owns records to 400", async () => {
+    prismaMock.user.delete.mockRejectedValue(prismaError("P2003"));
+    await asAdmin.delete("/api/users/member").expect(400);
   });
 });
 
-describe('projects', () => {
-  it('lists projects with their owner', async () => {
+describe("projects", () => {
+  it("lists projects with their owner", async () => {
     prismaMock.project.findMany.mockResolvedValue([
       { ...project, owner: accounts.member },
     ]);
-    const res = await asMember.get('/api/projects').expect(200);
+    const res = await asMember.get("/api/projects").expect(200);
     expect(res.body.data[0].owner.email).toBe(accounts.member.email);
   });
 
-  it('returns 404 for an unknown project', async () => {
+  it("returns 404 for an unknown project", async () => {
     prismaMock.project.findUnique.mockResolvedValue(null);
-    await asMember.get('/api/projects/nope').expect(404);
+    await asMember.get("/api/projects/nope").expect(404);
   });
 
-  it('creates a project owned by the signed-in user', async () => {
+  it("creates a project owned by the signed-in user", async () => {
     prismaMock.project.create.mockResolvedValue(project);
     await asMember
-      .post('/api/projects')
-      .send({ name: 'Core', ownerId: 'someone-else' })
+      .post("/api/projects")
+      .send({ name: "Core", ownerId: "someone-else" })
       .expect(201);
     expect(prismaMock.project.create).toHaveBeenCalledWith({
-      data: { name: 'Core', ownerId: 'member' },
+      data: { name: "Core", ownerId: "member" },
     });
   });
 
-  it('is read-only for VIEWER', async () => {
+  it("is read-only for VIEWER", async () => {
     await clientFor(app, accounts.viewer)
-      .post('/api/projects')
-      .send({ name: 'Core' })
+      .post("/api/projects")
+      .send({ name: "Core" })
       .expect(403);
   });
 
-  it('lets the owner rename and delete their project', async () => {
+  it("lets the owner rename and delete their project", async () => {
     prismaMock.project.findUnique.mockResolvedValue({
       ...project,
-      ownerId: 'member',
+      ownerId: "member",
     });
-    prismaMock.project.update.mockResolvedValue({ ...project, name: 'Edge' });
+    prismaMock.project.update.mockResolvedValue({ ...project, name: "Edge" });
     prismaMock.project.delete.mockResolvedValue(project);
-    await asMember.put('/api/projects/p1').send({ name: 'Edge' }).expect(200);
-    await asMember.delete('/api/projects/p1').expect(200);
+    await asMember.put("/api/projects/p1").send({ name: "Edge" }).expect(200);
+    await asMember.delete("/api/projects/p1").expect(200);
   });
 
   it("stops a MEMBER from touching someone else's project", async () => {
     prismaMock.project.findUnique.mockResolvedValue({
       ...project,
-      ownerId: 'admin',
+      ownerId: "admin",
     });
-    await asMember.delete('/api/projects/p1').expect(403);
+    await asMember.delete("/api/projects/p1").expect(403);
     expect(prismaMock.project.delete).not.toHaveBeenCalled();
   });
 
   it("lets an ADMIN manage anyone's project", async () => {
     prismaMock.project.findUnique.mockResolvedValue({
       ...project,
-      ownerId: 'member',
+      ownerId: "member",
     });
     prismaMock.project.delete.mockResolvedValue(project);
-    await asAdmin.delete('/api/projects/p1').expect(200);
+    await asAdmin.delete("/api/projects/p1").expect(200);
   });
 });
 
-describe('subscriptions', () => {
-  it('lists subscriptions for admins only', async () => {
+describe("subscriptions", () => {
+  it("lists subscriptions for admins only", async () => {
     prismaMock.subscription.findMany.mockResolvedValue([subscription]);
-    const res = await asAdmin.get('/api/subscriptions').expect(200);
-    expect(res.body.data[0]).toMatchObject({ plan: 'PRO', endsAt: null });
-    await asMember.get('/api/subscriptions').expect(403);
+    const res = await asAdmin.get("/api/subscriptions").expect(200);
+    expect(res.body.data[0]).toMatchObject({ plan: "PRO", endsAt: null });
+    await asMember.get("/api/subscriptions").expect(403);
   });
 
-  it('starts a subscription as ACTIVE', async () => {
+  it("starts a subscription as ACTIVE", async () => {
     prismaMock.subscription.create.mockResolvedValue(subscription);
     await asAdmin
-      .post('/api/subscriptions')
-      .send({ userId: 'u1', plan: 'PRO', endsAt: ISO })
+      .post("/api/subscriptions")
+      .send({ userId: "u1", plan: "PRO", endsAt: ISO })
       .expect(201);
     expect(prismaMock.subscription.create).toHaveBeenCalledWith({
       data: {
-        userId: 'u1',
-        plan: 'PRO',
-        status: 'ACTIVE',
+        userId: "u1",
+        plan: "PRO",
+        status: "ACTIVE",
         endsAt: new Date(ISO),
       },
     });
   });
 
-  it('rejects an unknown plan', async () => {
+  it("rejects an unknown plan", async () => {
     await asAdmin
-      .post('/api/subscriptions')
-      .send({ userId: 'u1', plan: 'PLATINUM' })
+      .post("/api/subscriptions")
+      .send({ userId: "u1", plan: "PLATINUM" })
       .expect(400);
   });
 
-  it('cancels a subscription', async () => {
+  it("cancels a subscription", async () => {
     prismaMock.subscription.update.mockResolvedValue({
       ...subscription,
-      status: 'CANCELLED',
+      status: "CANCELLED",
       endsAt: new Date(),
     });
-    const res = await asAdmin.delete('/api/subscriptions/sub1').expect(200);
-    expect(res.body.data.status).toBe('CANCELLED');
+    const res = await asAdmin.delete("/api/subscriptions/sub1").expect(200);
+    expect(res.body.data.status).toBe("CANCELLED");
   });
 });

@@ -1,7 +1,7 @@
-import { Server as SocketServer } from 'socket.io';
-import { Server as HttpServer } from 'http';
-import { userFromToken } from './middleware/auth';
-import { readCookie, SESSION_COOKIE } from './services/auth';
+import { Server as SocketServer } from "socket.io";
+import { Server as HttpServer } from "http";
+import { userFromToken } from "./middleware/auth";
+import { readCookie, SESSION_COOKIE } from "./services/auth";
 
 let io: SocketServer | null = null;
 
@@ -16,7 +16,7 @@ export const initSocket = (httpServer: HttpServer, corsOrigin: string) => {
     try {
       const token = readCookie(socket.handshake.headers.cookie, SESSION_COOKIE);
       const user = await userFromToken(token);
-      if (!user) return next(new Error('Authentication required'));
+      if (!user) return next(new Error("Authentication required"));
       socket.data.userId = user.id;
       next();
     } catch (err) {
@@ -24,9 +24,9 @@ export const initSocket = (httpServer: HttpServer, corsOrigin: string) => {
     }
   });
 
-  io.on('connection', (socket) => {
+  io.on("connection", (socket) => {
     console.log(`📡 WebSocket connected: ${socket.id}`);
-    socket.on('disconnect', () => {
+    socket.on("disconnect", () => {
       console.log(`🔌 WebSocket disconnected: ${socket.id}`);
     });
   });
@@ -35,12 +35,12 @@ export const initSocket = (httpServer: HttpServer, corsOrigin: string) => {
 };
 
 export type SocketEvent =
-  | 'new_metric'
-  | 'new_alert'
-  | 'alert_updated'
-  | 'alert_deleted'
-  | 'server_updated'
-  | 'server_deleted';
+  | "new_metric"
+  | "new_alert"
+  | "alert_updated"
+  | "alert_deleted"
+  | "server_updated"
+  | "server_deleted";
 
 /** Broadcast to every connected client. A no-op when sockets are not running (e.g. tests). */
 export const emit = (event: SocketEvent, payload: unknown) => {

@@ -1,7 +1,9 @@
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient } from "@prisma/client";
 
-// passwordHash is never returned unless a query opts in with
-// `omit: { passwordHash: false }` (only the auth flows do).
-const prisma = new PrismaClient({ omit: { user: { passwordHash: true } } });
+// Secrets are never returned unless a query opts in with `omit: { … : false }`:
+// user.passwordHash (only the auth flows do) and server.agentKeyHash (never).
+const prisma = new PrismaClient({
+  omit: { user: { passwordHash: true }, server: { agentKeyHash: true } },
+});
 
 export default prisma;

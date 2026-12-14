@@ -1,35 +1,35 @@
-import type { AppRouteImplementation } from '@ts-rest/express';
-import type { subscriptionsContract } from '@inframind/contract';
-import prisma from '../db';
-import { created, list, ok } from './helpers';
+import type { AppRouteImplementation } from "@ts-rest/express";
+import type { subscriptionsContract } from "@inframind/contract";
+import prisma from "../db";
+import { created, list, ok } from "./helpers";
 
 type C = typeof subscriptionsContract;
 
 export const getSubscriptions: AppRouteImplementation<
-  C['getSubscriptions']
+  C["getSubscriptions"]
 > = async () =>
-  list(await prisma.subscription.findMany({ orderBy: { startedAt: 'desc' } }));
+  list(await prisma.subscription.findMany({ orderBy: { startedAt: "desc" } }));
 
 export const createSubscription: AppRouteImplementation<
-  C['createSubscription']
+  C["createSubscription"]
 > = async ({ body }) =>
   created(
     await prisma.subscription.create({
       data: {
         userId: body.userId,
         plan: body.plan,
-        status: 'ACTIVE',
+        status: "ACTIVE",
         endsAt: body.endsAt ? new Date(body.endsAt) : null,
       },
     }),
   );
 
 export const cancelSubscription: AppRouteImplementation<
-  C['cancelSubscription']
+  C["cancelSubscription"]
 > = async ({ params }) =>
   ok(
     await prisma.subscription.update({
       where: { id: params.id },
-      data: { status: 'CANCELLED', endsAt: new Date() },
+      data: { status: "CANCELLED", endsAt: new Date() },
     }),
   );

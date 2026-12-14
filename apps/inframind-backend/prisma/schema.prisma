@@ -70,6 +70,12 @@ model Server {
   createdAt DateTime     @default(now())
   updatedAt DateTime     @updatedAt
 
+  // Agent key: only a SHA-256 hash is stored; the prefix identifies it in the UI
+  agentKeyHash   String?   @unique
+  agentKeyPrefix String?
+  // Last time the server's agent reported
+  lastSeenAt     DateTime?
+
   metrics   Metric[]
   alerts    Alert[]
   user      User?    @relation(fields: [userId], references: [id])

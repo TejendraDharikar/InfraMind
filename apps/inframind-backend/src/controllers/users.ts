@@ -1,10 +1,10 @@
-import type { AppRouteImplementation } from '@ts-rest/express';
-import type { Role } from '@prisma/client';
-import { ROLE_RANK, type usersContract } from '@inframind/contract';
-import prisma from '../db';
-import { currentUser, type SessionUser } from '../middleware/auth';
-import { hashPassword } from '../services/password';
-import { created, forbidden, list, notFound, ok } from './helpers';
+import type { AppRouteImplementation } from "@ts-rest/express";
+import type { Role } from "@prisma/client";
+import { ROLE_RANK, type usersContract } from "@inframind/contract";
+import prisma from "../db";
+import { currentUser, type SessionUser } from "../middleware/auth";
+import { hashPassword } from "../services/password";
+import { created, forbidden, list, notFound, ok } from "./helpers";
 
 type C = typeof usersContract;
 
@@ -13,19 +13,19 @@ type C = typeof usersContract;
  * ADMIN) only manages roles strictly below their own.
  */
 const canManage = (actor: SessionUser, role: Role) =>
-  actor.role === 'SUPER_ADMIN' || ROLE_RANK[role] < ROLE_RANK[actor.role];
+  actor.role === "SUPER_ADMIN" || ROLE_RANK[role] < ROLE_RANK[actor.role];
 
-export const getUsers: AppRouteImplementation<C['getUsers']> = async () =>
-  list(await prisma.user.findMany({ orderBy: { createdAt: 'asc' } }));
+export const getUsers: AppRouteImplementation<C["getUsers"]> = async () =>
+  list(await prisma.user.findMany({ orderBy: { createdAt: "asc" } }));
 
-export const getUserById: AppRouteImplementation<C['getUserById']> = async ({
+export const getUserById: AppRouteImplementation<C["getUserById"]> = async ({
   params,
 }) => {
   const user = await prisma.user.findUnique({ where: { id: params.id } });
-  return user ? ok(user) : notFound('User');
+  return user ? ok(user) : notFound("User");
 };
 
-export const createUser: AppRouteImplementation<C['createUser']> = async ({
+export const createUser: AppRouteImplementation<C["createUser"]> = async ({
   req,
   body,
 }) => {
@@ -41,19 +41,19 @@ export const createUser: AppRouteImplementation<C['createUser']> = async ({
   );
 };
 
-export const updateUser: AppRouteImplementation<C['updateUser']> = async ({
+export const updateUser: AppRouteImplementation<C["updateUser"]> = async ({
   req,
   params,
   body,
 }) => {
   const actor = currentUser(req);
   const target = await prisma.user.findUnique({ where: { id: params.id } });
-  if (!target) return notFound('User');
+  if (!target) return notFound("User");
 
   if (target.id === actor.id) {
     // Anyone may edit their own name and email, never their own role.
     if (body.role && body.role !== actor.role) {
-      return forbidden('You cannot change your own role');
+      return forbidden("You cannot change your own role");
     }
   } else {
     if (!canManage(actor, target.role)) {
@@ -67,17 +67,17 @@ export const updateUser: AppRouteImplementation<C['updateUser']> = async ({
   return ok(await prisma.user.update({ where: { id: params.id }, data: body }));
 };
 
-export const deleteUser: AppRouteImplementation<C['deleteUser']> = async ({
+export const deleteUser: AppRouteImplementation<C["deleteUser"]> = async ({
   req,
   params,
 }) => {
   const actor = currentUser(req);
   if (params.id === actor.id) {
-    return forbidden('You cannot delete your own account');
+    return forbidden("You cannot delete your own account");
   }
 
   const target = await prisma.user.findUnique({ where: { id: params.id } });
-  if (!target) return notFound('User');
+  if (!target) return notFound("User");
   if (!canManage(actor, target.role)) {
     return forbidden(`You cannot manage users with the ${target.role} role`);
   }
