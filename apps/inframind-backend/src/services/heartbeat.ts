@@ -12,7 +12,7 @@ export const OFFLINE_ALERT_TYPE = "offline";
  * back ONLINE and its open "offline" alerts are resolved.
  */
 export const markSeen = async (
-  server: Pick<Server, "id" | "status">,
+  server: Pick<Server, "id" | "status" | "organizationId">,
   now = new Date(),
 ) => {
   const recovered = server.status === "OFFLINE";
@@ -29,7 +29,7 @@ export const markSeen = async (
       },
       data: { status: "RESOLVED", resolvedAt: now },
     });
-    emit("server_updated", serialize(updated));
+    emit(server.organizationId, "server_updated", serialize(updated));
   }
   return updated;
 };
@@ -66,9 +66,9 @@ export const markSilentServersOffline = async (
         message: `🔴 ${server.name} has not reported for over ${afterSeconds} seconds. Check that the host is up and its agent is running.`,
       },
     });
-    emit("server_updated", serialize(updated));
-    emit("new_alert", serialize(alert));
-    dispatchAlertWebhooks(server.name, [alert]).catch((e: Error) =>
+    emit(server.organizationId, "server_updated", serialize(updated));
+    emit(server.organizationId, "new_alert", serialize(alert));
+    dispatchAlertWebhooks(server, [alert]).catch((e: Error) =>
       console.error("Webhook dispatch failed:", e.message),
     );
   }

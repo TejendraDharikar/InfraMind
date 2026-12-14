@@ -17,6 +17,7 @@ Inframind collects resource metrics (CPU, memory, network, disk) from your serve
 - [Getting started](#getting-started)
 - [Configuration](#configuration)
 - [Scripts](#scripts)
+- [Organisations](#organisations)
 - [Authentication and roles](#authentication-and-roles)
 - [API](#api)
 - [Anomaly detection](#anomaly-detection)
@@ -37,8 +38,9 @@ Inframind collects resource metrics (CPU, memory, network, disk) from your serve
 - **Dashboard summary.** Server counts by status, an open-alert breakdown, and 24-hour metric averages.
 - **Live updates.** New metrics, alerts and server changes are pushed to signed-in browsers over Socket.io.
 - **Webhooks.** Alert batches are forwarded to any HTTP endpoint (Slack, Discord, PagerDuty bridges and similar).
-- **Accounts and roles.** Cookie-based sessions, four roles, and access rules declared next to each API route. The dashboard shows each person only the pages and actions their role allows.
-- **User management.** Admins add people, change their roles and remove them from the Users page.
+- **Organisations.** Each team's servers, alerts, projects, webhooks and plan are kept apart. One account can belong to several organisations, with a different role in each, and switch between them from the top bar.
+- **Accounts and roles.** Cookie-based sessions, four roles per organisation, and access rules declared next to each API route. The dashboard shows each person only the pages and actions their role allows.
+- **Member management.** Admins add people to their organisation (new accounts or existing ones by email), change their roles and remove them from the Users page.
 - **Customisable dashboard.** Widgets can be dragged and resized, and the layout is saved in the browser.
 - **Generated API docs.** Swagger UI is built from the same contract the server enforces, so the docs can't drift from the API.
 
@@ -186,7 +188,7 @@ yarn db:push      # create or update the Postgres schema at DATABASE_URL
 yarn db:seed      # demo servers, 24h of metrics, sample alerts, first SUPER_ADMIN
 ```
 
-The seed creates a `SUPER_ADMIN` account (`admin@inframind.local` by default). If `SEED_ADMIN_PASSWORD` isn't set, a random password is generated and **printed once**. Note it down. Running the seed again keeps existing users but replaces the demo servers, metrics and alerts.
+The seed creates an account (`admin@inframind.local` by default) that owns an organisation named "Inframind", as `SUPER_ADMIN`, and puts the demo servers in it. If `SEED_ADMIN_PASSWORD` isn't set, a random password is generated and **printed once**. Note it down. Running the seed again keeps existing users but replaces the demo servers, metrics and alerts in that organisation only.
 
 ### 4. Run
 
@@ -274,30 +276,52 @@ Run these from the repository root:
 
 The backend imports the **compiled** contract. If you run `jest` or `tsx` directly instead of through Nx, run `yarn build:contract` after changing anything in `libs/contract`.
 
+## Organisations
+
+Everything a team monitors belongs to an **organisation**: servers (and so their metrics and alerts), projects, webhooks and the subscription. People belong to organisations through **memberships**, and the role lives on the membership, so someone can be `SUPER_ADMIN` of their own organisation and `VIEWER` in a client's.
+
+**Signing in**
+
+- Accounts are global: one email and password, whatever organisations you're in.
+- **Register** (`/register`) creates your account *and* a new organisation that you own (`SUPER_ADMIN`). The organisation name is optional and defaults to "*Your name*'s organisation".
+- **Sign in** (`/login`) opens the organisation you joined first. The **switcher** in the top bar lists every organisation you're in, with your role in each, and switches to another or creates a new one.
+- The current organisation is stored in the session cookie. If you're removed from it, your next request falls back to your oldest remaining membership. An account with no organisation left sees a screen to create one.
+
+**Adding people.** There is no invite email. On the Users page an `ADMIN` either:
+
+- adds an **existing account** by email (the password field is ignored and their password stays theirs), or
+- creates a **new account** with a starting password, which they should change under Settings.
+
+Removing someone takes them out of the organisation only; their account and other memberships stay.
+
+**Isolation.** Every query is filtered by the current organisation. A record from another organisation answers `404`, exactly as if it didn't exist, and live events go only to the Socket.io room `org:<id>`.
+
+**Upgrading an existing database.** Migration `20261215000000_organizations` keeps all data: if any users or servers exist it creates an organisation named "Inframind", makes every existing user a member with the role they had, and moves all servers, projects, webhooks and subscriptions into it.
+
 ## Authentication and roles
 
 **Sessions**
 
 - `POST /api/auth/login` sets an `inframind_session` cookie containing an HS256 JWT. The cookie is `httpOnly` and `SameSite=Lax`, and `Secure` in production.
-- The user is reloaded from the database on every request, so a role change or a deleted account takes effect immediately.
+- The user and their membership are reloaded from the database on every request, so a role change, a removal or a deleted account takes effect immediately.
 - Passwords are hashed with scrypt. The hash is excluded from every Prisma query by default; only the login flow asks for it.
 - A wrong password and an unknown email get the same response and take the same time, so the API doesn't reveal which accounts exist.
 - Login and register are rate-limited per client IP. Going over the limit returns `429`.
 - Socket.io connections must be signed in. In production the frontend (Vercel) and backend (Render) are different sites, so the browser can't send the session cookie to the backend. Instead it calls `POST /api/auth/socket-token` (through the proxied API, where the cookie works) and passes the result as `auth.token`. The token lasts 60 seconds, is fetched again for every reconnect, and is rejected as a session cookie. When both share a site (local dev) the cookie also works.
 
-**Roles**, from least to most privileged:
+**Roles**, per organisation, from least to most privileged:
 
 | Role | Can |
 | --- | --- |
 | `VIEWER` | Read servers, metrics, alerts, projects and the dashboard |
 | `MEMBER` | Everything above, plus create and update servers, metrics and alerts, and manage **their own** projects |
-| `ADMIN` | Everything above, plus manage webhooks, subscriptions, any project, and users ranked **below** ADMIN |
+| `ADMIN` | Everything above, plus rename the organisation, manage webhooks, subscriptions, any project, and members ranked **below** ADMIN |
 | `SUPER_ADMIN` | Everything, including managing admins |
 
 Additional rules:
 
-- Self-registration always creates a `MEMBER`. A `role` field in the request is ignored.
-- Nobody can change their own role or delete their own account.
+- Self-registration creates a new organisation owned by the new user. It never joins an existing one; a `role` field in the request is ignored.
+- Nobody can change their own role or remove themselves. Admins can change another member's role but not their name or email.
 - Webhooks, including reading them, are limited to `ADMIN` because their URLs are often secrets.
 
 **Declaring access.** Each route in the contract carries its rule as metadata:
@@ -312,7 +336,7 @@ createServer: {
 },
 ```
 
-A route with no metadata requires a signed-in user of any role. A whole router can set a default, as `users` and `subscriptions` do with `minRole: "ADMIN"`.
+A route with no metadata requires a signed-in user with a current organisation, any role (`403` otherwise). `access({ signedIn: true })` needs only a session, for the routes that work before you're in an organisation (`/auth/me`, creating and switching organisations). A whole router can set a default, as `users` and `subscriptions` do with `minRole: "ADMIN"`.
 
 ## API
 
@@ -339,10 +363,13 @@ Dates are ISO-8601 strings. Enum values are uppercase (`ONLINE`, `CRITICAL`, `RE
 
 | Method | Path | Access | Description |
 | --- | --- | --- | --- |
-| POST | `/auth/register` | public | Create a MEMBER account and sign in |
+| POST | `/auth/register` | public | Create an account and its own organisation, and sign in |
 | POST | `/auth/login` | public | Sign in (sets the cookie) |
 | POST | `/auth/logout` | public | Sign out (clears the cookie) |
-| GET | `/auth/me` | signed in | The current user |
+| GET | `/auth/me` | session | The current user, organisation, role and all their organisations |
+| POST | `/organizations` | session | Create an organisation (you become `SUPER_ADMIN`) and switch to it |
+| POST | `/organizations/:id/switch` | session | Switch the session to an organisation you belong to |
+| PUT | `/organizations/current` | ADMIN | Rename the current organisation |
 | GET | `/dashboard/summary` | signed in | Counts, alert breakdown, 24h averages |
 | GET | `/servers` | signed in | List; filter `status`, paginate with `limit`/`offset` |
 | GET | `/servers/:id` | signed in | One server with its 10 latest metrics and 5 latest alerts |
@@ -368,11 +395,11 @@ Dates are ISO-8601 strings. Enum values are uppercase (`ONLINE`, `CRITICAL`, `RE
 | POST | `/projects` | MEMBER | Create, owned by the caller |
 | PUT | `/projects/:id` | owner or ADMIN | Rename |
 | DELETE | `/projects/:id` | owner or ADMIN | Delete |
-| GET | `/users` | ADMIN | List |
-| GET | `/users/:id` | ADMIN | One user |
-| POST | `/users` | ADMIN | Create, with an initial password |
-| PUT | `/users/:id` | ADMIN | Update (see the role rules above) |
-| DELETE | `/users/:id` | ADMIN | Delete |
+| GET | `/users` | ADMIN | Members of the current organisation |
+| GET | `/users/:id` | ADMIN | One member |
+| POST | `/users` | ADMIN | Add an existing account by email, or create one with a starting password |
+| PUT | `/users/:id` | ADMIN | Change a member's role, or your own name and email |
+| DELETE | `/users/:id` | ADMIN | Remove from the organisation (the account stays) |
 | GET | `/subscriptions` | ADMIN | List |
 | POST | `/subscriptions` | ADMIN | Start a plan (`FREE`, `PRO`, `ENTERPRISE`) |
 | DELETE | `/subscriptions/:id` | ADMIN | Cancel |
@@ -405,7 +432,7 @@ This is rule-based for now. A learned model (for example, an Isolation Forest ov
 
 ## Real-time events
 
-The backend broadcasts these Socket.io events to every connected, signed-in client:
+The backend sends these Socket.io events to the signed-in clients of the organisation that owns the server (room `org:<id>`):
 
 | Event | Payload | When |
 | --- | --- | --- |
@@ -466,8 +493,8 @@ Because responses are validated against the contract, a test also fails if a han
   - [x] Deployment: backend on Render (Docker), frontend on Vercel.
   - [x] CI on GitHub Actions: build (with type checks), lint and backend tests on every push to `main` and `develop` and on every pull request.
   - [ ] Hardened Docker images.
+  - [x] Multi-organisation: organisations, memberships with per-organisation roles, an organisation switcher, isolated data and live events.
 
 Open design questions:
 
-- Should Inframind stay **single-organisation** or become **multi-tenant**? Multi-tenant would mean adding organisations and memberships.
 - Should registration include **email/OTP verification**? A draft exists in `libs/contract/src/client`.

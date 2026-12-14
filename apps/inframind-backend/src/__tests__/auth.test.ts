@@ -2,6 +2,8 @@ import {
   accounts,
   buildApp,
   clientFor,
+  membershipOf,
+  ORG,
   prismaMock,
   sessionCookie,
   useUserDirectory,
@@ -39,32 +41,78 @@ const sessionSetCookie = (headers: Record<string, unknown>) =>
     .find((c) => c.startsWith("inframind_session="));
 
 describe("register", () => {
-  it("creates a MEMBER with a hashed password and starts a session", async () => {
-    const created = {
+  it("creates an account that owns a new organisation, and starts a session in it", async () => {
+    const account = {
       ...accounts.member,
       id: "new",
       email: "new@inframind.io",
+      name: "Ada",
     };
-    prismaMock.user.create.mockResolvedValue(created);
+    const ownership = membershipOf(account, "SUPER_ADMIN");
+    prismaMock.user.create.mockResolvedValue({
+      ...ownership.user,
+      memberships: [ownership],
+    });
+    prismaMock.membership.findMany.mockResolvedValue([ownership]);
 
     const res = await clientFor(app)
       .post("/api/auth/register")
       .send({
         email: " New@Inframind.io ",
         password: PASSWORD,
-        role: "SUPER_ADMIN",
+        name: "Ada",
+        role: "VIEWER",
       })
       .expect(201);
 
     const { data } = prismaMock.user.create.mock.calls[0][0];
     expect(data.email).toBe("new@inframind.io");
-    expect(data.role).toBe("MEMBER"); // a role in the body is ignored
+    expect(data).not.toHaveProperty("role"); // a role in the body is ignored
+    expect(data.memberships).toEqual({
+      create: {
+        role: "SUPER_ADMIN",
+        organization: { create: { name: "Ada's organisation" } },
+      },
+    });
     expect(data.passwordHash).toMatch(/^scrypt\$/);
     expect(res.body.data).not.toHaveProperty("passwordHash");
+    expect(res.body.data).toMatchObject({
+      role: "SUPER_ADMIN",
+      organization: { id: ORG.id, name: ORG.name },
+      organizations: [{ id: ORG.id, role: "SUPER_ADMIN" }],
+    });
 
     const cookie = sessionSetCookie(res.headers);
     expect(cookie).toMatch(/HttpOnly/);
     expect(cookie).toMatch(/SameSite=Lax/);
+    const token = decodeURIComponent(
+      (cookie ?? "").split(";")[0].split("=")[1] ?? "",
+    );
+    expect(verifySession(token)).toEqual({
+      userId: "new",
+      organizationId: ORG.id,
+    });
+  });
+
+  it("names the organisation as asked", async () => {
+    const ownership = membershipOf(accounts.member, "SUPER_ADMIN");
+    prismaMock.user.create.mockResolvedValue({
+      ...ownership.user,
+      email: "new@inframind.io",
+      memberships: [ownership],
+    });
+    await clientFor(app)
+      .post("/api/auth/register")
+      .send({
+        email: "new@inframind.io",
+        password: PASSWORD,
+        organizationName: "Acme Ops",
+      })
+      .expect(201);
+    expect(
+      prismaMock.user.create.mock.calls[0][0].data.memberships.create
+        .organization,
+    ).toEqual({ create: { name: "Acme Ops" } });
   });
 
   it("refuses an email that is already registered", async () => {
@@ -93,7 +141,11 @@ describe("login", () => {
       .post("/api/auth/login")
       .send({ email: "MEMBER@inframind.io", password: PASSWORD })
       .expect(200);
-    expect(res.body.data).toMatchObject({ id: "member", role: "MEMBER" });
+    expect(res.body.data).toMatchObject({
+      id: "member",
+      role: "MEMBER",
+      organization: { id: ORG.id },
+    });
     expect(res.body.data).not.toHaveProperty("passwordHash");
     expect(sessionSetCookie(res.headers)).toBeDefined();
     expect(prismaMock.user.findUnique).toHaveBeenCalledWith({
@@ -164,7 +216,10 @@ describe("socket token", () => {
       .expect(200);
     expect(res.body.data.expiresIn).toBe(60);
     const { token } = res.body.data;
-    expect(verifySocketToken(token)).toBe(accounts.viewer.id);
+    expect(verifySocketToken(token)).toEqual({
+      userId: accounts.viewer.id,
+      organizationId: ORG.id,
+    });
 
     // Usable for the socket handshake only, never as the session cookie.
     expect(verifySession(token)).toBeNull();

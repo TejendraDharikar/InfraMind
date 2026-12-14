@@ -44,6 +44,9 @@ const useAgentKey = (
 beforeEach(() => useUserDirectory());
 
 describe("agent keys", () => {
+  // s1 belongs to the member's organisation.
+  beforeEach(() => prismaMock.server.count.mockResolvedValue(1));
+
   it("creates a key, stores only its hash and returns the key once", async () => {
     prismaMock.server.update.mockImplementation(
       async ({ data }: { data: { agentKeyPrefix: string } }) => ({
@@ -89,11 +92,13 @@ describe("agent keys", () => {
     await anonymous.post("/api/servers/s1/agent-key").expect(401);
   });
 
-  it("returns 404 for an unknown server", async () => {
-    prismaMock.server.update.mockRejectedValue(
-      jest.requireActual("./support").prismaError("P2025"),
-    );
+  it("returns 404 for a server outside the organisation", async () => {
+    prismaMock.server.count.mockResolvedValue(0);
     await asMember.post("/api/servers/nope/agent-key").expect(404);
+    expect(prismaMock.server.count).toHaveBeenCalledWith({
+      where: { id: "nope", organizationId: "org1" },
+    });
+    expect(prismaMock.server.update).not.toHaveBeenCalled();
   });
 });
 

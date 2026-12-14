@@ -14,6 +14,7 @@ import * as alerts from "./controllers/alerts";
 import * as auth from "./controllers/auth";
 import * as dashboard from "./controllers/dashboard";
 import * as metrics from "./controllers/metrics";
+import * as organizations from "./controllers/organizations";
 import * as projects from "./controllers/projects";
 import * as servers from "./controllers/servers";
 import * as subscriptions from "./controllers/subscriptions";
@@ -61,6 +62,12 @@ const inframindRouter = s.router(contract.inframind, {
   updateWebhook: webhooks.updateWebhook,
   toggleWebhook: webhooks.toggleWebhook,
   deleteWebhook: webhooks.deleteWebhook,
+});
+
+const organizationsRouter = s.router(contract.organizations, {
+  createOrganization: organizations.createOrganization,
+  switchOrganization: organizations.switchOrganization,
+  updateCurrentOrganization: organizations.updateCurrentOrganization,
 });
 
 const agentRouter = s.router(contract.agent, {
@@ -187,6 +194,12 @@ createExpressEndpoints(
 createExpressEndpoints(
   contract.dashboard,
   dashboardRouter,
+  router,
+  endpointOptions,
+);
+createExpressEndpoints(
+  contract.organizations,
+  organizationsRouter,
   router,
   endpointOptions,
 );

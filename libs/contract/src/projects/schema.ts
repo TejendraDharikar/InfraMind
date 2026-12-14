@@ -1,13 +1,13 @@
 import z from "zod";
 import { DateTimeSchema, envelope, listEnvelope } from "../common";
-import { UserSchema } from "../users/schema";
+import { UserSummarySchema } from "../users/schema";
 
 export const ProjectSchema = z.object({
   id: z.string(),
   name: z.string(),
   ownerId: z.string(),
   createdAt: DateTimeSchema,
-  owner: UserSchema.optional(),
+  owner: UserSummarySchema.optional(),
 });
 
 export type TProjectSchema = z.infer<typeof ProjectSchema>;

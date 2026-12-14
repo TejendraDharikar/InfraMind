@@ -10,6 +10,8 @@ export * from "./client/contract";
 export * from "./client/schema";
 export * from "./inframind/contract";
 export * from "./inframind/schema";
+export * from "./organizations/contract";
+export * from "./organizations/schema";
 export * from "./users/contract";
 export * from "./users/schema";
 export * from "./projects/contract";

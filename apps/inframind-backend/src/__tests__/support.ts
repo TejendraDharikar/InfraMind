@@ -5,16 +5,20 @@ import { Prisma, type Role } from "@prisma/client";
 const model = () => ({
   findMany: jest.fn(),
   findUnique: jest.fn(),
+  findFirst: jest.fn(),
   create: jest.fn(),
   update: jest.fn(),
   delete: jest.fn(),
   count: jest.fn(),
   aggregate: jest.fn(),
   updateMany: jest.fn(),
+  deleteMany: jest.fn(),
 });
 
 /** Stand-in for the Prisma client; wired up via jest.mock('../db') in each suite. */
 export const prismaMock = {
+  organization: model(),
+  membership: model(),
   user: model(),
   project: model(),
   subscription: model(),
@@ -37,15 +41,24 @@ export const buildApp = () => {
 // ------------------------------------------------------------------ sessions
 
 const joined = new Date("2026-11-01T00:00:00.000Z");
+
+/** The organisation every test account belongs to. */
+export const ORG = {
+  id: "org1",
+  name: "Acme",
+  createdAt: joined,
+};
+
 const account = (id: string, role: Role) => ({
   id,
   email: `${id}@inframind.io`,
   name: id,
-  role,
   createdAt: joined,
+  /** Their role in ORG (a membership, not a column of the user). */
+  role,
 });
 
-/** One signed-in user per role. */
+/** One signed-in member of ORG per role. */
 export const accounts = {
   superAdmin: account("super", "SUPER_ADMIN"),
   admin: account("admin", "ADMIN"),
@@ -53,30 +66,85 @@ export const accounts = {
   viewer: account("viewer", "VIEWER"),
 };
 
+/** An account as the database stores it: no role (roles live on memberships). */
 type Account = ReturnType<typeof account> & { passwordHash?: string };
+const stored = (account: Account) => {
+  const { role, ...user } = account;
+  void role; // roles are not stored on users
+  return user;
+};
+
+/** The current mock implementation, which useUserDirectory always sets. */
+export const implementationOf = <T extends jest.Mock>(mock: T) => {
+  const implementation = mock.getMockImplementation();
+  if (!implementation) throw new Error("Call useUserDirectory() first");
+  return implementation;
+};
+
+/** A membership row for `user` in ORG, as Prisma returns it with includes. */
+export const membershipOf = (user: Account, role: Role = user.role) => ({
+  id: `mbr_${user.id}`,
+  userId: user.id,
+  organizationId: ORG.id,
+  role,
+  createdAt: joined,
+  organization: ORG,
+  user: stored(user),
+});
 
 /**
- * Makes prisma.user.findUnique answer from `accounts` plus `extra`, by id or
- * email. Session lookups and controller lookups both go through it.
+ * Makes user and membership lookups answer from `accounts` plus `extra`:
+ * every account is a member of ORG with its `role`. Session lookups and
+ * controller lookups both go through these.
  * Call in beforeEach: jest resets mock implementations between tests.
  */
 export const useUserDirectory = (...extra: Account[]) => {
   // `extra` first, so it can stand in for a default account (e.g. with a password).
   const directory: Account[] = [...extra, ...Object.values(accounts)];
+  const find = (id?: string, email?: string) =>
+    directory.find(
+      (u) =>
+        (id !== undefined && u.id === id) ||
+        (email !== undefined && u.email === email),
+    );
   prismaMock.user.findUnique.mockImplementation(
-    async ({ where }: { where: { id?: string; email?: string } }) =>
-      directory.find(
-        (u) =>
-          (where.id !== undefined && u.id === where.id) ||
-          (where.email !== undefined && u.email === where.email),
-      ) ?? null,
+    async ({ where }: { where: { id?: string; email?: string } }) => {
+      const user = find(where.id, where.email);
+      return user ? stored(user) : null;
+    },
+  );
+  prismaMock.membership.findUnique.mockImplementation(
+    async ({
+      where,
+    }: {
+      where: {
+        userId_organizationId: { userId: string; organizationId: string };
+      };
+    }) => {
+      const { userId, organizationId } = where.userId_organizationId;
+      const user = find(userId);
+      return user && organizationId === ORG.id ? membershipOf(user) : null;
+    },
+  );
+  prismaMock.membership.findFirst.mockImplementation(
+    async ({ where }: { where: { userId: string } }) => {
+      const user = find(where.userId);
+      return user ? membershipOf(user) : null;
+    },
+  );
+  prismaMock.membership.findMany.mockImplementation(
+    async ({ where }: { where: { userId?: string } }) => {
+      if (where.userId === undefined) return [];
+      const user = find(where.userId);
+      return user ? [membershipOf(user)] : [];
+    },
   );
 };
 
-export const sessionCookie = (userId: string) => {
+export const sessionCookie = (userId: string, organizationId = ORG.id) => {
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   const { SESSION_COOKIE, signSession } = require("../services/auth");
-  return `${SESSION_COOKIE}=${signSession(userId)}`;
+  return `${SESSION_COOKIE}=${signSession(userId, organizationId)}`;
 };
 
 /** A supertest client, signed in as `user` when given. */
@@ -101,13 +169,18 @@ export const fixtures = {
     id: "u1",
     email: "admin@inframind.io",
     name: "Admin",
-    role: "SUPER_ADMIN" as const,
     createdAt: now,
   },
-  project: { id: "p1", name: "Core", ownerId: "u1", createdAt: now },
+  project: {
+    id: "p1",
+    name: "Core",
+    organizationId: "org1",
+    ownerId: "u1",
+    createdAt: now,
+  },
   subscription: {
     id: "sub1",
-    userId: "u1",
+    organizationId: "org1",
     plan: "PRO" as const,
     status: "ACTIVE",
     startedAt: now,
@@ -120,6 +193,7 @@ export const fixtures = {
     status: "ONLINE" as const,
     createdAt: now,
     updatedAt: now,
+    organizationId: "org1",
     userId: null,
     projectId: null,
     agentKeyPrefix: null,
@@ -147,6 +221,7 @@ export const fixtures = {
   },
   webhook: {
     id: "w1",
+    organizationId: "org1",
     name: "Slack",
     url: "https://hooks.example.com/abc",
     events: "all",

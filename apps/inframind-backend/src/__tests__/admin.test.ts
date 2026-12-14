@@ -3,8 +3,9 @@ import {
   buildApp,
   clientFor,
   fixtures,
+  implementationOf,
   ISO,
-  prismaError,
+  membershipOf,
   prismaMock,
   useUserDirectory,
 } from "./support";
@@ -22,14 +23,19 @@ const { project, subscription } = fixtures;
 
 beforeEach(() => useUserDirectory());
 
-describe("users", () => {
-  it("lists users in the envelope with ISO dates", async () => {
-    prismaMock.user.findMany.mockResolvedValue([accounts.admin]);
+describe("users (members of the current organisation)", () => {
+  it("lists the organisation's members with their roles", async () => {
+    prismaMock.membership.findMany.mockResolvedValue([
+      membershipOf(accounts.admin),
+    ]);
     const res = await asAdmin.get("/api/users").expect(200);
     expect(res.body).toMatchObject({
       success: true,
       data: [{ ...accounts.admin, createdAt: "2026-11-01T00:00:00.000Z" }],
     });
+    expect(prismaMock.membership.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { organizationId: "org1" } }),
+    );
   });
 
   it("is closed to MEMBER and to anonymous callers", async () => {
@@ -37,21 +43,83 @@ describe("users", () => {
     await clientFor(app).get("/api/users").expect(401);
   });
 
-  it("returns 404 for an unknown user", async () => {
+  it("returns 404 for someone who is not a member", async () => {
     const res = await asAdmin.get("/api/users/nope").expect(404);
     expect(res.body).toEqual({ success: false, error: "User not found" });
   });
 
-  it("creates a user with a hashed password, defaulting role to MEMBER", async () => {
-    prismaMock.user.create.mockResolvedValue(accounts.member);
-    await asAdmin
+  it("creates a new account as a member, with a hashed password, defaulting role to MEMBER", async () => {
+    prismaMock.user.create.mockResolvedValue({
+      ...accounts.member,
+      email: "new@inframind.io",
+    });
+    const res = await asAdmin
       .post("/api/users")
       .send({ email: "New@Inframind.io", password: "correct-horse" })
       .expect(201);
     const { data } = prismaMock.user.create.mock.calls[0][0];
-    expect(data).toMatchObject({ email: "new@inframind.io", role: "MEMBER" });
+    expect(data).toMatchObject({
+      email: "new@inframind.io",
+      memberships: { create: { organizationId: "org1", role: "MEMBER" } },
+    });
     expect(data.passwordHash).toMatch(/^scrypt\$/);
     expect(data).not.toHaveProperty("password");
+    expect(res.body.data.role).toBe("MEMBER");
+  });
+
+  it("needs a password to create a new account", async () => {
+    const res = await asAdmin
+      .post("/api/users")
+      .send({ email: "new@inframind.io" })
+      .expect(400);
+    expect(res.body.error).toBe(
+      "A password is required to create a new account",
+    );
+    expect(prismaMock.user.create).not.toHaveBeenCalled();
+  });
+
+  it("adds an existing account by email without touching its password", async () => {
+    const outsider = {
+      id: "outsider",
+      email: "outsider@inframind.io",
+      name: "Out",
+      createdAt: new Date("2026-11-01T00:00:00.000Z"),
+    };
+    // An account that exists but is not a member of this organisation.
+    const directory = implementationOf(prismaMock.user.findUnique);
+    prismaMock.user.findUnique.mockImplementation(async (args) =>
+      args.where.email === outsider.email ? outsider : directory(args),
+    );
+    prismaMock.membership.create.mockResolvedValue({
+      ...membershipOf({ ...outsider, role: "VIEWER" }),
+      user: outsider,
+    });
+    const res = await asAdmin
+      .post("/api/users")
+      .send({
+        email: "outsider@inframind.io",
+        password: "ignored-password",
+        role: "VIEWER",
+      })
+      .expect(201);
+    expect(prismaMock.membership.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { userId: "outsider", organizationId: "org1", role: "VIEWER" },
+      }),
+    );
+    expect(prismaMock.user.create).not.toHaveBeenCalled();
+    expect(prismaMock.user.update).not.toHaveBeenCalled();
+    expect(res.body.data).toMatchObject({ id: "outsider", role: "VIEWER" });
+  });
+
+  it("refuses to add someone who is already a member", async () => {
+    const res = await asAdmin
+      .post("/api/users")
+      .send({ email: "member@inframind.io", password: "correct-horse" })
+      .expect(409);
+    expect(res.body.error).toBe(
+      "This person is already a member of the organisation",
+    );
   });
 
   it("rejects an invalid email with 400 and details", async () => {
@@ -64,18 +132,7 @@ describe("users", () => {
     expect(prismaMock.user.create).not.toHaveBeenCalled();
   });
 
-  it("maps a duplicate email to 409", async () => {
-    prismaMock.user.create.mockRejectedValue(
-      prismaError("P2002", { target: ["email"] }),
-    );
-    const res = await asAdmin
-      .post("/api/users")
-      .send({ email: "member@inframind.io", password: "correct-horse" })
-      .expect(409);
-    expect(res.body.details).toEqual(["email"]);
-  });
-
-  it("stops an ADMIN from creating or promoting to ADMIN", async () => {
+  it("stops an ADMIN from adding or promoting to ADMIN", async () => {
     await asAdmin
       .post("/api/users")
       .send({
@@ -86,51 +143,69 @@ describe("users", () => {
       .expect(403);
     await asAdmin.put("/api/users/member").send({ role: "ADMIN" }).expect(403);
     expect(prismaMock.user.create).not.toHaveBeenCalled();
-    expect(prismaMock.user.update).not.toHaveBeenCalled();
+    expect(prismaMock.membership.update).not.toHaveBeenCalled();
   });
 
-  it("lets a SUPER_ADMIN promote a MEMBER to ADMIN", async () => {
-    prismaMock.user.update.mockResolvedValue({
-      ...accounts.member,
-      role: "ADMIN",
-    });
+  it("lets a SUPER_ADMIN promote a MEMBER to ADMIN, on the membership", async () => {
+    prismaMock.membership.update.mockResolvedValue(
+      membershipOf(accounts.member, "ADMIN"),
+    );
     const res = await asSuper
       .put("/api/users/member")
       .send({ role: "ADMIN" })
       .expect(200);
     expect(res.body.data.role).toBe("ADMIN");
+    expect(prismaMock.membership.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "mbr_member" },
+        data: { role: "ADMIN" },
+      }),
+    );
+  });
+
+  it("stops admins from changing another member's name or email", async () => {
+    const res = await asSuper
+      .put("/api/users/member")
+      .send({ email: "taken-over@evil.example" })
+      .expect(403);
+    expect(res.body.error).toBe("You can only change another member's role");
+    expect(prismaMock.user.update).not.toHaveBeenCalled();
   });
 
   it("stops an ADMIN from managing a SUPER_ADMIN", async () => {
-    await asAdmin.put("/api/users/super").send({ name: "x" }).expect(403);
+    await asAdmin.put("/api/users/super").send({ role: "VIEWER" }).expect(403);
     await asAdmin.delete("/api/users/super").expect(403);
   });
 
-  it("lets users rename themselves but not change their own role", async () => {
+  it("lets members rename themselves but not change their own role", async () => {
     prismaMock.user.update.mockResolvedValue({
       ...accounts.admin,
       name: "Ada",
     });
-    await asAdmin.put("/api/users/admin").send({ name: "Ada" }).expect(200);
+    const res = await asAdmin
+      .put("/api/users/admin")
+      .send({ name: "Ada" })
+      .expect(200);
+    expect(res.body.data).toMatchObject({ name: "Ada", role: "ADMIN" });
     await asAdmin.put("/api/users/admin").send({ role: "VIEWER" }).expect(403);
   });
 
-  it("refuses to delete your own account", async () => {
+  it("refuses to remove yourself", async () => {
     const res = await asSuper.delete("/api/users/super").expect(403);
-    expect(res.body.error).toBe("You cannot delete your own account");
+    expect(res.body.error).toBe(
+      "You cannot remove yourself from the organisation",
+    );
   });
 
-  it("deletes a user ranked below you", async () => {
-    prismaMock.user.delete.mockResolvedValue(accounts.viewer);
+  it("removes a member ranked below you, keeping their account", async () => {
+    prismaMock.membership.delete.mockResolvedValue(
+      membershipOf(accounts.viewer),
+    );
     await asAdmin.delete("/api/users/viewer").expect(200);
-    expect(prismaMock.user.delete).toHaveBeenCalledWith({
-      where: { id: "viewer" },
+    expect(prismaMock.membership.delete).toHaveBeenCalledWith({
+      where: { id: "mbr_viewer" },
     });
-  });
-
-  it("maps deleting a user that still owns records to 400", async () => {
-    prismaMock.user.delete.mockRejectedValue(prismaError("P2003"));
-    await asAdmin.delete("/api/users/member").expect(400);
+    expect(prismaMock.user.delete).not.toHaveBeenCalled();
   });
 });
 
@@ -144,7 +219,7 @@ describe("projects", () => {
   });
 
   it("returns 404 for an unknown project", async () => {
-    prismaMock.project.findUnique.mockResolvedValue(null);
+    prismaMock.project.findFirst.mockResolvedValue(null);
     await asMember.get("/api/projects/nope").expect(404);
   });
 
@@ -155,7 +230,7 @@ describe("projects", () => {
       .send({ name: "Core", ownerId: "someone-else" })
       .expect(201);
     expect(prismaMock.project.create).toHaveBeenCalledWith({
-      data: { name: "Core", ownerId: "member" },
+      data: { name: "Core", ownerId: "member", organizationId: "org1" },
     });
   });
 
@@ -167,7 +242,7 @@ describe("projects", () => {
   });
 
   it("lets the owner rename and delete their project", async () => {
-    prismaMock.project.findUnique.mockResolvedValue({
+    prismaMock.project.findFirst.mockResolvedValue({
       ...project,
       ownerId: "member",
     });
@@ -178,7 +253,7 @@ describe("projects", () => {
   });
 
   it("stops a MEMBER from touching someone else's project", async () => {
-    prismaMock.project.findUnique.mockResolvedValue({
+    prismaMock.project.findFirst.mockResolvedValue({
       ...project,
       ownerId: "admin",
     });
@@ -187,7 +262,7 @@ describe("projects", () => {
   });
 
   it("lets an ADMIN manage anyone's project", async () => {
-    prismaMock.project.findUnique.mockResolvedValue({
+    prismaMock.project.findFirst.mockResolvedValue({
       ...project,
       ownerId: "member",
     });
@@ -204,15 +279,15 @@ describe("subscriptions", () => {
     await asMember.get("/api/subscriptions").expect(403);
   });
 
-  it("starts a subscription as ACTIVE", async () => {
+  it("starts a subscription for the organisation as ACTIVE", async () => {
     prismaMock.subscription.create.mockResolvedValue(subscription);
     await asAdmin
       .post("/api/subscriptions")
-      .send({ userId: "u1", plan: "PRO", endsAt: ISO })
+      .send({ plan: "PRO", endsAt: ISO })
       .expect(201);
     expect(prismaMock.subscription.create).toHaveBeenCalledWith({
       data: {
-        userId: "u1",
+        organizationId: "org1",
         plan: "PRO",
         status: "ACTIVE",
         endsAt: new Date(ISO),
@@ -223,11 +298,12 @@ describe("subscriptions", () => {
   it("rejects an unknown plan", async () => {
     await asAdmin
       .post("/api/subscriptions")
-      .send({ userId: "u1", plan: "PLATINUM" })
+      .send({ plan: "PLATINUM" })
       .expect(400);
   });
 
   it("cancels a subscription", async () => {
+    prismaMock.subscription.count.mockResolvedValue(1);
     prismaMock.subscription.update.mockResolvedValue({
       ...subscription,
       status: "CANCELLED",
