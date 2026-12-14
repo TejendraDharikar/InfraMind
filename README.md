@@ -462,7 +462,8 @@ Because responses are validated against the contract, a test also fails if a han
 - [ ] **Phase 5: production.**
   - [x] Postgres on Neon, with Prisma migrations.
   - [x] Deployment: backend on Render (Docker), frontend on Vercel.
-  - [ ] CI (lint, type check, tests) and hardened Docker images.
+  - [x] CI on GitHub Actions: build (with type checks), lint and backend tests on every push to `main` and `develop` and on every pull request.
+  - [ ] Hardened Docker images.
 
 Open design questions:
 
