@@ -59,7 +59,7 @@ flowchart LR
         WS[Socket.io]
     end
 
-    DB[(Prisma<br/>SQLite)]
+    DB[(Prisma<br/>Postgres)]
     EXT[External services<br/>Slack, etc.]
     K[[libs/contract<br/>routes + zod schemas]]
 
@@ -104,7 +104,7 @@ flowchart LR
 | Monorepo | Yarn 1 workspaces, Nx 20 |
 | Shared contract | [ts-rest](https://ts-rest.com) 3.52, zod 3.25 |
 | Backend | Node.js 22, Express 4, TypeScript 5 |
-| Database | Prisma 6 with SQLite (Postgres planned) |
+| Database | Prisma 6 with Postgres (Neon in production) |
 | Auth | scrypt password hashing, HS256 JWT in an httpOnly cookie, express-rate-limit |
 | Real time | Socket.io 4 |
 | API docs | @ts-rest/open-api, swagger-ui-express |
@@ -129,7 +129,7 @@ inframind/
 │   │   │   ├── middleware/auth.ts  authenticate / authorize / currentUser
 │   │   │   ├── services/           anomaly detection, webhooks, sessions, passwords
 │   │   │   ├── config/             env validation, OpenAPI generation
-│   │   │   ├── socket.ts           Socket.io server (session-protected)
+│   │   │   ├── socket.ts           Socket.io server (socket token or session cookie)
 │   │   │   ├── seed.ts             Demo data and first SUPER_ADMIN
 │   │   │   └── __tests__/          Jest + Supertest suites
 │   │   ├── .env.example
@@ -182,7 +182,7 @@ The backend refuses to start without a `JWT_SECRET` of at least 32 characters. S
 ### 3. Create the database and seed it
 
 ```bash
-yarn db:push      # create or update the SQLite schema
+yarn db:push      # create or update the Postgres schema at DATABASE_URL
 yarn db:seed      # demo servers, 24h of metrics, sample alerts, first SUPER_ADMIN
 ```
 
@@ -221,7 +221,9 @@ curl -b jar.txt "localhost:5000/api/servers?status=DEGRADED"
 docker compose up --build
 ```
 
-Compose reads the root `.env`. It needs the same variables as the backend `.env`, including `JWT_SECRET`. The SQLite file is kept in the `backend_db` volume.
+Compose runs a local Postgres 17 (data in the `db_data` volume), so Docker runs never touch the Neon production database. The only variable you must set is `JWT_SECRET`; `FRONTEND_PORT` and `BACKEND_PORT` override the host ports. The backend container applies migrations (`prisma migrate deploy`) on start.
+
+In production the backend runs on Render (`render.yaml`, the same Dockerfile) against Neon, and the frontend runs on Vercel.
 
 ## Configuration
 
@@ -279,7 +281,7 @@ The backend imports the **compiled** contract. If you run `jest` or `tsx` direct
 - Passwords are hashed with scrypt. The hash is excluded from every Prisma query by default; only the login flow asks for it.
 - A wrong password and an unknown email get the same response and take the same time, so the API doesn't reveal which accounts exist.
 - Login and register are rate-limited per client IP. Going over the limit returns `429`.
-- Socket.io connections need the same session cookie.
+- Socket.io connections must be signed in. In production the frontend (Vercel) and backend (Render) are different sites, so the browser can't send the session cookie to the backend. Instead it calls `POST /api/auth/socket-token` (through the proxied API, where the cookie works) and passes the result as `auth.token`. The token lasts 60 seconds, is fetched again for every reconnect, and is rejected as a session cookie. When both share a site (local dev) the cookie also works.
 
 **Roles**, from least to most privileged:
 
@@ -438,7 +440,7 @@ Five suites (72 tests) run against an in-memory Prisma mock:
 - `infrastructure.test.ts`: servers, metrics, alerts, webhooks, dashboard, access control and error mapping.
 - `auth.test.ts`: register, login, `/me`, logout and cookie flags.
 - `rate-limit.test.ts`: login throttling.
-- `socket.test.ts`: session-protected Socket.io connections, using a real server.
+- `socket.test.ts`: signed-in Socket.io connections (session cookie or socket token), using a real server.
 
 Because responses are validated against the contract, a test also fails if a handler returns something the contract doesn't allow.
 
@@ -452,10 +454,15 @@ Because responses are validated against the contract, a test also fails if a han
 ## Roadmap
 
 - [x] **Phase 1: one shared contract.** `@inframind/contract`, enums aligned with Prisma, typed controllers, request and response validation, generated OpenAPI.
-- [x] **Phase 2: authentication.** Cookie sessions, roles, contract-declared access rules, rate limiting, protected sockets.
+- [x] **Phase 2: authentication.** Cookie sessions, roles, contract-declared access rules, rate limiting, protected sockets (cookie or short-lived socket token).
 - [x] **Phase 3: frontend.** Typed ts-rest client, login and registration pages, role-aware pages and actions, user management, the session-aware socket.
-- [ ] **Phase 4: intelligence and alerting.** Per-server ingest keys for metric agents, learned anomaly detection, richer webhook events, billing on top of subscriptions.
-- [ ] **Phase 5: production.** Postgres, CI (lint, type check, tests), hardened Docker images, deployment.
+- [ ] **Phase 4: intelligence and alerting.**
+  - [x] Metrics agent (`agent/inframind-agent.mjs`), per-server agent keys and server heartbeat.
+  - [ ] Learned anomaly detection, richer webhook events, billing on top of subscriptions.
+- [ ] **Phase 5: production.**
+  - [x] Postgres on Neon, with Prisma migrations.
+  - [x] Deployment: backend on Render (Docker), frontend on Vercel.
+  - [ ] CI (lint, type check, tests) and hardened Docker images.
 
 Open design questions:
 
