@@ -1,6 +1,8 @@
 import z from "zod";
 import { envelope } from "../common";
-import { UserSchema } from "../users/schema";
+import { RoleSchema } from "../enums";
+import { UserSummarySchema } from "../users/schema";
+import { OrganizationSchema } from "../organizations/schema";
 
 export const PasswordSchema = z
   .string()
@@ -11,6 +13,8 @@ export const RegisterBodySchema = z.object({
   email: z.string().trim().toLowerCase().email(),
   password: PasswordSchema,
   name: z.string().trim().min(1).max(100).optional(),
+  /** The new account's own organisation, which it owns. Defaults to "<name>'s organisation". */
+  organizationName: z.string().trim().min(1).max(100).optional(),
 });
 
 export type TRegisterBodySchema = z.infer<typeof RegisterBodySchema>;
@@ -22,8 +26,29 @@ export const LoginBodySchema = z.object({
 
 export type TLoginBodySchema = z.infer<typeof LoginBodySchema>;
 
-/** The signed-in user. The session itself travels in an httpOnly cookie. */
-export const SessionResponseSchema = envelope(UserSchema);
+/** An organisation the user belongs to, with their role in it. */
+export const SessionOrganizationSchema = OrganizationSchema.extend({
+  role: RoleSchema,
+});
+
+export type TSessionOrganizationSchema = z.infer<
+  typeof SessionOrganizationSchema
+>;
+
+/**
+ * The signed-in user. The session itself travels in an httpOnly cookie, which
+ * also records the current organisation. `organization` and `role` are null
+ * when the user belongs to no organisation (they can then create one).
+ */
+export const SessionSchema = UserSummarySchema.extend({
+  role: RoleSchema.nullable(),
+  organization: OrganizationSchema.nullable(),
+  organizations: z.array(SessionOrganizationSchema),
+});
+
+export type TSessionSchema = z.infer<typeof SessionSchema>;
+
+export const SessionResponseSchema = envelope(SessionSchema);
 
 export type TSessionResponseSchema = z.infer<typeof SessionResponseSchema>;
 

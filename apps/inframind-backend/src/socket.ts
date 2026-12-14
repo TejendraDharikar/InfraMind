@@ -1,6 +1,6 @@
 import { Server as SocketServer } from "socket.io";
 import { Server as HttpServer } from "http";
-import { userFromSocketToken, userFromToken } from "./middleware/auth";
+import { sessionFromSocketToken, sessionFromToken } from "./middleware/auth";
 import { readCookie, SESSION_COOKIE } from "./services/auth";
 
 let io: SocketServer | null = null;
@@ -15,15 +15,23 @@ export const initSocket = (httpServer: HttpServer, corsOrigin: string) => {
   // send the session cookie here: it passes a short-lived token from
   // POST /api/auth/socket-token as `auth.token`. The cookie still works when
   // both share an origin (local dev, tests).
+  //
+  // Each connection joins its organisation's room, and events go only to that
+  // room, so members never see another organisation's data. Switching
+  // organisation means reconnecting with a new token.
   io.use(async (socket, next) => {
     try {
-      const user =
-        (await userFromSocketToken(socket.handshake.auth?.token)) ??
-        (await userFromToken(
+      const session =
+        (await sessionFromSocketToken(socket.handshake.auth?.token)) ??
+        (await sessionFromToken(
           readCookie(socket.handshake.headers.cookie, SESSION_COOKIE),
         ));
-      if (!user) return next(new Error("Authentication required"));
-      socket.data.userId = user.id;
+      if (!session?.membership) {
+        return next(new Error("Authentication required"));
+      }
+      socket.data.userId = session.user.id;
+      socket.data.organizationId = session.membership.organizationId;
+      await socket.join(organizationRoom(session.membership.organizationId));
       next();
     } catch (err) {
       next(err as Error);
@@ -48,7 +56,16 @@ export type SocketEvent =
   | "server_updated"
   | "server_deleted";
 
-/** Broadcast to every connected client. A no-op when sockets are not running (e.g. tests). */
-export const emit = (event: SocketEvent, payload: unknown) => {
-  io?.emit(event, payload);
+const organizationRoom = (organizationId: string) => `org:${organizationId}`;
+
+/**
+ * Sends an event to the members of one organisation who are connected.
+ * A no-op when sockets are not running (e.g. tests).
+ */
+export const emit = (
+  organizationId: string,
+  event: SocketEvent,
+  payload: unknown,
+) => {
+  io?.to(organizationRoom(organizationId)).emit(event, payload);
 };

@@ -11,15 +11,36 @@ const cookieOptions: CookieOptions = {
   path: "/",
 };
 
-export const signSession = (userId: string): string =>
-  jwt.sign({}, env.jwtSecret, {
+/**
+ * Who a token is for: the user, and the organisation they are working in.
+ * `organizationId` is a preference, not a grant: membership is checked on
+ * every request, so a removed member loses access at once.
+ */
+export interface SessionClaims {
+  userId: string;
+  organizationId: string | null;
+}
+
+const claimsFrom = (payload: string | jwt.JwtPayload): SessionClaims | null =>
+  typeof payload === "object" && payload.sub
+    ? {
+        userId: payload.sub,
+        organizationId: typeof payload.org === "string" ? payload.org : null,
+      }
+    : null;
+
+export const signSession = (
+  userId: string,
+  organizationId: string | null = null,
+): string =>
+  jwt.sign({ org: organizationId }, env.jwtSecret, {
     subject: userId,
     expiresIn: env.sessionTtlSeconds,
     algorithm: "HS256",
   });
 
-/** The user id in a valid session token, or null. */
-export const verifySession = (token: string): string | null => {
+/** The claims in a valid session token, or null. */
+export const verifySession = (token: string): SessionClaims | null => {
   try {
     const payload = jwt.verify(token, env.jwtSecret, {
       algorithms: ["HS256"],
@@ -27,7 +48,7 @@ export const verifySession = (token: string): string | null => {
     // Session tokens carry no audience; anything that does (a socket token)
     // is not a session.
     if (typeof payload !== "object" || payload.aud !== undefined) return null;
-    return payload.sub ?? null;
+    return claimsFrom(payload);
   } catch {
     return null;
   }
@@ -42,29 +63,38 @@ export const verifySession = (token: string): string | null => {
 const SOCKET_AUDIENCE = "inframind:socket";
 export const SOCKET_TOKEN_TTL_SECONDS = 60;
 
-export const signSocketToken = (userId: string): string =>
-  jwt.sign({}, env.jwtSecret, {
+export const signSocketToken = (
+  userId: string,
+  organizationId: string,
+): string =>
+  jwt.sign({ org: organizationId }, env.jwtSecret, {
     subject: userId,
     audience: SOCKET_AUDIENCE,
     expiresIn: SOCKET_TOKEN_TTL_SECONDS,
     algorithm: "HS256",
   });
 
-/** The user id in a valid socket token, or null. */
-export const verifySocketToken = (token: string): string | null => {
+/** The claims in a valid socket token, or null. */
+export const verifySocketToken = (token: string): SessionClaims | null => {
   try {
-    const payload = jwt.verify(token, env.jwtSecret, {
-      algorithms: ["HS256"],
-      audience: SOCKET_AUDIENCE,
-    });
-    return typeof payload === "object" && payload.sub ? payload.sub : null;
+    return claimsFrom(
+      jwt.verify(token, env.jwtSecret, {
+        algorithms: ["HS256"],
+        audience: SOCKET_AUDIENCE,
+      }),
+    );
   } catch {
     return null;
   }
 };
 
-export const startSession = (res: Response, userId: string) => {
-  res.cookie(SESSION_COOKIE, signSession(userId), {
+/** Sets the session cookie. Called again to switch organisation. */
+export const startSession = (
+  res: Response,
+  userId: string,
+  organizationId: string | null,
+) => {
+  res.cookie(SESSION_COOKIE, signSession(userId, organizationId), {
     ...cookieOptions,
     maxAge: env.sessionTtlSeconds * 1000,
   });

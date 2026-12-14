@@ -34,12 +34,14 @@ function UserManagement() {
       .finally(() => setIsLoading(false));
   }, []);
 
-  if (!me) return null;
+  if (!me?.role || !me.organization) return null;
+  const myRole = me.role;
+  const organizationName = me.organization.name;
 
   // Same rule as the backend: SUPER_ADMIN manages everyone, others only
   // roles ranked below their own.
   const canManage = (role: Role) =>
-    me.role === "SUPER_ADMIN" || ROLE_RANK[role] < ROLE_RANK[me.role];
+    myRole === "SUPER_ADMIN" || ROLE_RANK[role] < ROLE_RANK[myRole];
   const grantableRoles = ROLES.filter(canManage);
 
   const run = async (id: string, action: () => Promise<void>) => {
@@ -61,7 +63,8 @@ function UserManagement() {
     });
 
   const remove = (target: User) => {
-    if (!window.confirm(`Delete ${target.email}? This cannot be undone.`)) return;
+    const question = `Remove ${target.email} from ${organizationName}? Their account stays, with any other organisations it belongs to.`;
+    if (!window.confirm(question)) return;
     run(target.id, async () => {
       await api.deleteUser(target.id);
       setUsers((prev) => prev.filter((u) => u.id !== target.id));
@@ -73,14 +76,16 @@ function UserManagement() {
       <div className="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-white mb-2">Users & Roles</h1>
-          <p className="text-slate-400">Invite teammates and decide what they can change.</p>
+          <p className="text-slate-400">
+            Members of {organizationName}, and what each can change.
+          </p>
         </div>
         {!isAdding && (
           <button
             onClick={() => setIsAdding(true)}
             className="bg-electric-blue/20 hover:bg-electric-blue/30 text-electric-blue border border-electric-blue/50 font-medium px-4 py-2 rounded-lg transition-colors text-sm"
           >
-            + Add User
+            + Add member
           </button>
         )}
       </div>
@@ -153,7 +158,7 @@ function UserManagement() {
                           disabled={busy}
                           className="text-sm font-medium px-3 py-1.5 rounded-lg border border-red-500/30 text-red-400 hover:bg-red-500/10 transition-colors disabled:opacity-50"
                         >
-                          Delete
+                          Remove
                         </button>
                       )}
                     </td>
@@ -189,7 +194,14 @@ function NewUserForm({
     setBusy(true);
     setError(null);
     try {
-      onCreated(await api.createUser({ email, name: name.trim() || undefined, password, role }));
+      onCreated(
+        await api.createUser({
+          email,
+          name: name.trim() || undefined,
+          password: password || undefined,
+          role,
+        }),
+      );
     } catch (err) {
       setError(errorMessage(err));
       setBusy(false);
@@ -198,16 +210,21 @@ function NewUserForm({
 
   return (
     <form onSubmit={submit} className="glass-card mb-6 p-5 space-y-4">
-      <h3 className="font-medium text-slate-200">New user</h3>
+      <div>
+        <h3 className="font-medium text-slate-200">Add a member</h3>
+        <p className="text-xs text-slate-400 mt-1">
+          If the email already has an Inframind account, it joins with its own password. Otherwise a
+          new account is created with the password below.
+        </p>
+      </div>
       <FormError message={error} />
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <Field label="Email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
         <Field label="Name" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
         <Field
-          label="Initial password"
+          label="Initial password (new accounts only)"
           type="password"
           autoComplete="new-password"
-          required
           minLength={8}
           maxLength={128}
           hint="Share it securely; they can't change it yet."
@@ -236,7 +253,7 @@ function NewUserForm({
           disabled={busy}
           className="bg-electric-blue hover:bg-blue-500 text-white px-5 py-2 text-sm font-medium rounded-lg transition-colors disabled:opacity-50"
         >
-          {busy ? "Creating..." : "Create user"}
+          {busy ? "Adding..." : "Add member"}
         </button>
       </div>
     </form>

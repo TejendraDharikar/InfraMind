@@ -4,13 +4,72 @@ import { useState, useEffect } from "react";
 import DashboardLayout from "../components/DashboardLayout";
 import { FormError } from "../components/AuthForm";
 import { api, errorMessage, type Webhook } from "../lib/api";
+import { useAuth } from "../lib/auth";
 
 export default function SettingsPage() {
   // Webhook URLs are often secrets, so the API limits them to ADMIN.
   return (
     <DashboardLayout minRole="ADMIN">
+      <OrganizationSettings />
       <WebhookSettings />
     </DashboardLayout>
+  );
+}
+
+/** Renames the current organisation (ADMIN and above). */
+function OrganizationSettings() {
+  const { user, refresh } = useAuth();
+  const [name, setName] = useState(user?.organization?.name ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setError(null);
+    setSaved(false);
+    setBusy(true);
+    try {
+      await api.renameOrganization(name.trim());
+      await refresh(); // the switcher shows the new name
+      setSaved(true);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="glass-card p-6 mb-8">
+      <h2 className="text-lg font-semibold text-white">Organisation</h2>
+      <p className="text-sm text-slate-400 mt-1 mb-4">
+        Everything on this dashboard belongs to this organisation.
+      </p>
+      <form onSubmit={save} className="flex flex-col sm:flex-row gap-3 sm:items-end">
+        <label className="block flex-1">
+          <span className="block text-xs font-medium text-slate-300 mb-1.5">Name</span>
+          <input
+            required
+            maxLength={100}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className="w-full bg-navy-800 border border-white/10 rounded-lg px-3 py-2.5 text-sm text-slate-200 focus:outline-none focus:border-electric-blue/50"
+          />
+        </label>
+        <button
+          type="submit"
+          disabled={busy || name.trim() === user?.organization?.name}
+          className="bg-electric-blue hover:bg-blue-500 text-white px-5 py-2.5 text-sm font-medium rounded-lg transition-colors disabled:opacity-50"
+        >
+          {busy ? "Saving…" : "Rename"}
+        </button>
+      </form>
+      <div className="mt-3">
+        <FormError message={error} />
+        {saved && <p className="text-sm text-emerald-400">Saved.</p>}
+      </div>
+    </section>
   );
 }
 

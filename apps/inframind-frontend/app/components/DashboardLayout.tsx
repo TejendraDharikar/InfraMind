@@ -6,6 +6,7 @@ import { useAuth } from "../lib/auth";
 import { SocketProvider } from "../lib/socket";
 import { ROLE_LABEL } from "../lib/status";
 import type { Role } from "../lib/api";
+import CreateOrganization from "./CreateOrganization";
 import Sidebar from "./Sidebar";
 import TopBar from "./TopBar";
 
@@ -20,7 +21,7 @@ interface DashboardLayoutProps {
  * confirmed; sends signed-out visitors to /login and back afterwards.
  */
 export default function DashboardLayout({ children, minRole }: DashboardLayoutProps) {
-  const { state, can, refresh } = useAuth();
+  const { state, user, can, refresh } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
 
@@ -56,8 +57,11 @@ export default function DashboardLayout({ children, minRole }: DashboardLayoutPr
     );
   }
 
+  if (!user?.organization) return <CreateOrganization />;
+
   return (
-    <SocketProvider>
+    // Keyed by organisation: a new organisation means a new live connection.
+    <SocketProvider key={user.organization.id}>
       <div className="min-h-screen bg-navy-900 flex">
         <Sidebar />
         <div className="flex-1 ml-64 flex flex-col">

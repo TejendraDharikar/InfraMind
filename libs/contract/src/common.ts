@@ -29,13 +29,22 @@ export const commonErrorResponses = {
 
 /**
  * Who may call a route, set as ts-rest `metadata` on a route or a whole router.
- * Routes without metadata require a signed-in user of any role.
+ * Routes without metadata require a signed-in member of an organisation, of
+ * any role; their data is scoped to that member's current organisation.
  *   { public: true }      no session needed
- *   { minRole: "ADMIN" }  signed in with at least this role
+ *   { signedIn: true }    a session, even with no organisation yet (the
+ *                         routes that list, create and switch organisations)
+ *   { minRole: "ADMIN" }  a member with at least this role in the current
+ *                         organisation
  *   { agent: true }       a server's agent key (`Authorization: Bearer imk_…`)
  *                         instead of a session
  */
-export type RouteAccess = { public?: true; minRole?: TRole; agent?: true };
+export type RouteAccess = {
+  public?: true;
+  signedIn?: true;
+  minRole?: TRole;
+  agent?: true;
+};
 
 export const access = <T extends RouteAccess>(rule: T) => rule;
 

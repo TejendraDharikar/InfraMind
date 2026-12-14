@@ -1,6 +1,7 @@
 import type { AppRouteImplementation } from "@ts-rest/express";
 import type { dashboardContract } from "@inframind/contract";
 import prisma from "../db";
+import { currentMember } from "../middleware/auth";
 
 type C = typeof dashboardContract;
 
@@ -8,8 +9,12 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 
 export const getDashboardSummary: AppRouteImplementation<
   C["getDashboardSummary"]
-> = async () => {
+> = async ({ req }) => {
+  const { organizationId } = currentMember(req);
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  // Alerts and metrics belong to the organisation through their server.
+  const servers = { organizationId };
+  const alerts = { server: servers, status: "OPEN" as const };
 
   const [
     totalServers,
@@ -21,15 +26,15 @@ export const getDashboardSummary: AppRouteImplementation<
     offline,
     averages,
   ] = await Promise.all([
-    prisma.server.count(),
-    prisma.alert.count({ where: { status: "OPEN" } }),
-    prisma.alert.count({ where: { status: "OPEN", severity: "CRITICAL" } }),
-    prisma.alert.count({ where: { status: "OPEN", severity: "WARNING" } }),
-    prisma.server.count({ where: { status: "ONLINE" } }),
-    prisma.server.count({ where: { status: "DEGRADED" } }),
-    prisma.server.count({ where: { status: "OFFLINE" } }),
+    prisma.server.count({ where: servers }),
+    prisma.alert.count({ where: alerts }),
+    prisma.alert.count({ where: { ...alerts, severity: "CRITICAL" } }),
+    prisma.alert.count({ where: { ...alerts, severity: "WARNING" } }),
+    prisma.server.count({ where: { ...servers, status: "ONLINE" } }),
+    prisma.server.count({ where: { ...servers, status: "DEGRADED" } }),
+    prisma.server.count({ where: { ...servers, status: "OFFLINE" } }),
     prisma.metric.aggregate({
-      where: { timestamp: { gte: since } },
+      where: { server: servers, timestamp: { gte: since } },
       _avg: {
         cpuUsage: true,
         memoryUsage: true,

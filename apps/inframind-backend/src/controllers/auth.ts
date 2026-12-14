@@ -1,7 +1,7 @@
 import type { AppRouteImplementation } from "@ts-rest/express";
 import type { authenticationContract } from "@inframind/contract";
 import prisma from "../db";
-import { currentUser } from "../middleware/auth";
+import { currentMember, currentUser, findMembership } from "../middleware/auth";
 import {
   endSession,
   signSocketToken,
@@ -13,6 +13,7 @@ import {
   hashPassword,
   verifyPassword,
 } from "../services/password";
+import { defaultOrganizationName, sessionBody } from "../services/session";
 import { created, ok } from "./helpers";
 
 type C = typeof authenticationContract;
@@ -39,16 +40,29 @@ export const register: AppRouteImplementation<C["register"]> = async ({
     };
   }
 
+  // The account and its own organisation, which it owns, in one write.
   const user = await prisma.user.create({
     data: {
       email: body.email,
       name: body.name,
-      role: "MEMBER",
       passwordHash: await hashPassword(body.password),
+      memberships: {
+        create: {
+          role: "SUPER_ADMIN",
+          organization: {
+            create: {
+              name: body.organizationName ?? defaultOrganizationName(body),
+            },
+          },
+        },
+      },
     },
+    include: { memberships: { include: { organization: true } } },
   });
-  startSession(res, user.id);
-  return created(user);
+  const { memberships, ...account } = user;
+  const membership = memberships[0];
+  startSession(res, user.id, membership.organizationId);
+  return created(await sessionBody(account, membership));
 };
 
 export const login: AppRouteImplementation<C["login"]> = async ({
@@ -68,10 +82,12 @@ export const login: AppRouteImplementation<C["login"]> = async ({
     return invalidCredentials;
   }
 
-  startSession(res, user.id);
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { passwordHash, ...publicUser } = user;
-  return ok(publicUser);
+  // Signing in opens the oldest organisation; the user can switch from there.
+  const membership = await findMembership(user.id, null);
+  startSession(res, user.id, membership?.organizationId ?? null);
+  return ok(await sessionBody(publicUser, membership));
 };
 
 export const logout: AppRouteImplementation<C["logout"]> = async ({ res }) => {
@@ -80,12 +96,14 @@ export const logout: AppRouteImplementation<C["logout"]> = async ({ res }) => {
 };
 
 export const me: AppRouteImplementation<C["me"]> = async ({ req }) =>
-  ok(currentUser(req));
+  ok(await sessionBody(currentUser(req), req.membership ?? null));
 
 export const socketToken: AppRouteImplementation<C["socketToken"]> = async ({
   req,
-}) =>
-  ok({
-    token: signSocketToken(currentUser(req).id),
+}) => {
+  const { user, organizationId } = currentMember(req);
+  return ok({
+    token: signSocketToken(user.id, organizationId),
     expiresIn: SOCKET_TOKEN_TTL_SECONDS,
   });
+};

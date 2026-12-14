@@ -32,7 +32,7 @@ export const newAnomalies = (
  * the server DEGRADED. Everything is pushed to browsers over Socket.io.
  */
 export const recordMetric = async (
-  server: Pick<Server, "id" | "name">,
+  server: Pick<Server, "id" | "name" | "organizationId">,
   readings: Readings,
 ) => {
   const metric = await prisma.metric.create({
@@ -54,11 +54,11 @@ export const recordMetric = async (
       data: { serverId: server.id, ...anomaly, status: "OPEN" },
     });
     alerts.push(alert);
-    emit("new_alert", serialize(alert));
+    emit(server.organizationId, "new_alert", serialize(alert));
   }
 
   if (alerts.length > 0) {
-    dispatchAlertWebhooks(server.name, alerts).catch((e: Error) =>
+    dispatchAlertWebhooks(server, alerts).catch((e: Error) =>
       console.error("Webhook dispatch failed:", e.message),
     );
   }
@@ -68,9 +68,9 @@ export const recordMetric = async (
       where: { id: server.id },
       data: { status: "DEGRADED" },
     });
-    emit("server_updated", serialize(updated));
+    emit(server.organizationId, "server_updated", serialize(updated));
   }
 
-  emit("new_metric", serialize(metric));
+  emit(server.organizationId, "new_metric", serialize(metric));
   return { ...metric, alerts };
 };

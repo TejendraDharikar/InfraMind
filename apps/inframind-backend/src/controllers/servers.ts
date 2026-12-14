@@ -1,17 +1,35 @@
 import type { AppRouteImplementation } from "@ts-rest/express";
 import type { inframindContract } from "@inframind/contract";
 import prisma from "../db";
-import { currentUser } from "../middleware/auth";
+import { currentMember } from "../middleware/auth";
 import { generateAgentKey } from "../services/agent-keys";
 import { emit } from "../socket";
 import { created, list, notFound, ok, serialize } from "./helpers";
 
 type C = typeof inframindContract;
 
+/** True when the server exists in the organisation. */
+const ownsServer = async (organizationId: string, id: string) =>
+  (await prisma.server.count({ where: { id, organizationId } })) > 0;
+
+/** True when `projectId` is unset, cleared, or a project of the organisation. */
+const ownsProject = async (
+  organizationId: string,
+  projectId: string | null | undefined,
+) =>
+  !projectId ||
+  (await prisma.project.count({ where: { id: projectId, organizationId } })) >
+    0;
+
 export const getServers: AppRouteImplementation<C["getServers"]> = async ({
+  req,
   query,
 }) => {
-  const where = query.status ? { status: query.status } : {};
+  const { organizationId } = currentMember(req);
+  const where = {
+    organizationId,
+    ...(query.status && { status: query.status }),
+  };
   const [servers, total] = await Promise.all([
     prisma.server.findMany({
       where,
@@ -27,9 +45,10 @@ export const getServers: AppRouteImplementation<C["getServers"]> = async ({
 
 export const getServerById: AppRouteImplementation<
   C["getServerById"]
-> = async ({ params }) => {
-  const server = await prisma.server.findUnique({
-    where: { id: params.id },
+> = async ({ req, params }) => {
+  const { organizationId } = currentMember(req);
+  const server = await prisma.server.findFirst({
+    where: { id: params.id, organizationId },
     include: {
       metrics: { orderBy: { timestamp: "desc" }, take: 10 },
       alerts: { orderBy: { createdAt: "desc" }, take: 5 },
@@ -41,53 +60,71 @@ export const getServerById: AppRouteImplementation<
 export const createServer: AppRouteImplementation<C["createServer"]> = async ({
   req,
   body,
-}) =>
-  created(
+}) => {
+  const { user, organizationId } = currentMember(req);
+  if (!(await ownsProject(organizationId, body.projectId))) {
+    return notFound("Project");
+  }
+  return created(
     await prisma.server.create({
-      data: { ...body, userId: currentUser(req).id },
+      data: { ...body, organizationId, userId: user.id },
     }),
   );
+};
 
 export const updateServer: AppRouteImplementation<C["updateServer"]> = async ({
+  req,
   params,
   body,
 }) => {
+  const { organizationId } = currentMember(req);
+  if (!(await ownsServer(organizationId, params.id))) return notFound("Server");
+  if (!(await ownsProject(organizationId, body.projectId))) {
+    return notFound("Project");
+  }
   const server = await prisma.server.update({
     where: { id: params.id },
     data: body,
   });
-  emit("server_updated", serialize(server));
+  emit(organizationId, "server_updated", serialize(server));
   return ok(server);
 };
 
 export const deleteServer: AppRouteImplementation<C["deleteServer"]> = async ({
+  req,
   params,
 }) => {
+  const { organizationId } = currentMember(req);
+  if (!(await ownsServer(organizationId, params.id))) return notFound("Server");
   const server = await prisma.server.delete({ where: { id: params.id } });
-  emit("server_deleted", params.id);
+  emit(organizationId, "server_deleted", params.id);
   return ok(server);
 };
 
 /** A new key replaces the old one at once: the old agent stops being accepted. */
 export const createAgentKey: AppRouteImplementation<
   C["createAgentKey"]
-> = async ({ params }) => {
+> = async ({ req, params }) => {
+  const { organizationId } = currentMember(req);
+  if (!(await ownsServer(organizationId, params.id))) return notFound("Server");
   const { key, prefix, hash } = generateAgentKey();
   const server = await prisma.server.update({
     where: { id: params.id },
     data: { agentKeyHash: hash, agentKeyPrefix: prefix },
   });
-  emit("server_updated", serialize(server));
+  emit(organizationId, "server_updated", serialize(server));
   return created({ key, prefix, server });
 };
 
 export const revokeAgentKey: AppRouteImplementation<
   C["revokeAgentKey"]
-> = async ({ params }) => {
+> = async ({ req, params }) => {
+  const { organizationId } = currentMember(req);
+  if (!(await ownsServer(organizationId, params.id))) return notFound("Server");
   const server = await prisma.server.update({
     where: { id: params.id },
     data: { agentKeyHash: null, agentKeyPrefix: null },
   });
-  emit("server_updated", serialize(server));
+  emit(organizationId, "server_updated", serialize(server));
   return ok(server);
 };
