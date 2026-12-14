@@ -223,7 +223,9 @@ docker compose up --build
 
 Compose runs a local Postgres 17 (data in the `db_data` volume), so Docker runs never touch the Neon production database. The only variable you must set is `JWT_SECRET`; `FRONTEND_PORT` and `BACKEND_PORT` override the host ports. The backend container applies migrations (`prisma migrate deploy`) on start.
 
-In production the backend runs on Render (`render.yaml`, the same Dockerfile) against Neon, and the frontend runs on Vercel.
+In production everything runs in Singapore: the backend on Render (`render.yaml`, the same Dockerfile), the database on Neon (`aws-ap-southeast-1`) and the frontend on Vercel (functions in `sin1`).
+
+Vercel project settings: Root Directory `apps/inframind-frontend`, with "Include files outside the root directory" on. `apps/inframind-frontend/vercel.json` sets the region and builds `@inframind/contract` before `next build`. Set `BACKEND_URL` and `NEXT_PUBLIC_BACKEND_URL` to the Render URL; both are read at build time, so redeploy after changing them. On Render, `FRONTEND_ORIGIN` must be the Vercel URL.
 
 ## Configuration
 
