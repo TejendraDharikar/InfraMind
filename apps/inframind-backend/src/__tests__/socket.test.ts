@@ -1,7 +1,7 @@
 import http from "http";
 import type { AddressInfo } from "net";
 import { io as connect, type Socket } from "socket.io-client";
-import { emit, initSocket } from "../socket";
+import { disconnectUser, emit, initSocket } from "../socket";
 import { signSession, signSocketToken } from "../services/auth";
 import {
   accounts,
@@ -10,6 +10,7 @@ import {
   prismaMock,
   sessionCookie,
   useUserDirectory,
+  subject,
 } from "./support";
 
 jest.mock("../db", () => ({
@@ -68,18 +69,24 @@ it("refuses a connection whose user no longer exists", async () => {
 describe("socket token (frontend and backend on different sites)", () => {
   it("accepts a connection carrying a valid socket token and no cookie", async () => {
     expect(
-      await tryConnect(undefined, signSocketToken(accounts.viewer.id, "org1")),
+      await tryConnect(
+        undefined,
+        signSocketToken(subject(accounts.viewer.id), "org1"),
+      ),
     ).toBe("connected");
   });
 
   it("refuses a session token passed as the socket token", async () => {
     expect(
-      await tryConnect(undefined, signSession(accounts.viewer.id, "org1")),
+      await tryConnect(
+        undefined,
+        signSession(subject(accounts.viewer.id), "org1"),
+      ),
     ).toBe("Authentication required");
   });
 
   it("refuses a forged socket token", async () => {
-    const forged = signSocketToken(accounts.viewer.id, "org1").replace(
+    const forged = signSocketToken(subject(accounts.viewer.id), "org1").replace(
       /\.[^.]+$/,
       ".x",
     );
@@ -88,7 +95,10 @@ describe("socket token (frontend and backend on different sites)", () => {
 
   it("refuses a socket token whose user no longer exists", async () => {
     expect(
-      await tryConnect(undefined, signSocketToken("deleted-user", "org1")),
+      await tryConnect(
+        undefined,
+        signSocketToken(subject("deleted-user"), "org1"),
+      ),
     ).toBe("Authentication required");
   });
 });
@@ -129,8 +139,8 @@ describe("organisation rooms", () => {
         : findFirst(args),
     );
 
-    const inOrg1 = await open(signSocketToken("member", "org1"));
-    const inOrg2 = await open(signSocketToken(outsider.id, "org2"));
+    const inOrg1 = await open(signSocketToken(subject("member"), "org1"));
+    const inOrg2 = await open(signSocketToken(subject(outsider.id), "org2"));
     const seenByOrg2: unknown[] = [];
     inOrg2.on("new_alert", (payload) => seenByOrg2.push(payload));
 
@@ -143,11 +153,37 @@ describe("organisation rooms", () => {
     expect(seenByOrg2).toEqual([]);
   });
 
+  it("refuses a token signed before the last password change", async () => {
+    useUserDirectory({ ...accounts.viewer, sessionVersion: 1 });
+    expect(
+      await tryConnect(
+        undefined,
+        signSocketToken(subject(accounts.viewer.id, 0), "org1"),
+      ),
+    ).toBe("Authentication required");
+  });
+
+  it("closes a user's live connections, and only theirs", async () => {
+    const viewer = await open(signSocketToken(subject("viewer"), "org1"));
+    const member = await open(signSocketToken(subject("member"), "org1"));
+    const closed = new Promise((resolve) => viewer.on("disconnect", resolve));
+    let memberClosed = false;
+    member.on("disconnect", () => (memberClosed = true));
+
+    disconnectUser("viewer");
+    expect(await closed).toBe("io server disconnect");
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(memberClosed).toBe(false);
+  });
+
   it("refuses a user who belongs to no organisation", async () => {
     prismaMock.membership.findUnique.mockResolvedValue(null);
     prismaMock.membership.findFirst.mockResolvedValue(null);
     expect(
-      await tryConnect(undefined, signSocketToken(accounts.viewer.id, "org1")),
+      await tryConnect(
+        undefined,
+        signSocketToken(subject(accounts.viewer.id), "org1"),
+      ),
     ).toBe("Authentication required");
   });
 });
