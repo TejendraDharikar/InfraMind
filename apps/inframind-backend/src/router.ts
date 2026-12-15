@@ -34,6 +34,7 @@ const authRouter = s.router(contract.authentication, {
   login: auth.login,
   logout: auth.logout,
   me: auth.me,
+  changePassword: auth.changePassword,
   socketToken: auth.socketToken,
 });
 
@@ -156,7 +157,7 @@ const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   res.status(500).json({ success: false, error: "Internal server error" });
 };
 
-/** Slows down password guessing: 20 attempts per 15 minutes per client IP. */
+/** Slows down password guessing (login, register, password change): 20 attempts per 15 minutes per client IP. */
 const authRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: Number(process.env.AUTH_RATE_LIMIT) || 20,
@@ -174,7 +175,7 @@ const router: Router = express.Router();
 
 router.use(cookieParser());
 router.use(authenticate);
-router.use(["/auth/login", "/auth/register"], authRateLimit);
+router.use(["/auth/login", "/auth/register", "/auth/password"], authRateLimit);
 
 createExpressEndpoints(contract.agent, agentRouter, router, endpointOptions);
 

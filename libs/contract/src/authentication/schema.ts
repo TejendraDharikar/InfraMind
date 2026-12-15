@@ -26,6 +26,20 @@ export const LoginBodySchema = z.object({
 
 export type TLoginBodySchema = z.infer<typeof LoginBodySchema>;
 
+export const ChangePasswordBodySchema = z
+  .object({
+    currentPassword: z.string().min(1),
+    newPassword: PasswordSchema,
+  })
+  .refine((body) => body.newPassword !== body.currentPassword, {
+    message: "The new password must be different from the current one",
+    path: ["newPassword"],
+  });
+
+export type TChangePasswordBodySchema = z.infer<
+  typeof ChangePasswordBodySchema
+>;
+
 /** An organisation the user belongs to, with their role in it. */
 export const SessionOrganizationSchema = OrganizationSchema.extend({
   role: RoleSchema,

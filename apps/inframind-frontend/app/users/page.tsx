@@ -214,7 +214,8 @@ function NewUserForm({
         <h3 className="font-medium text-slate-200">Add a member</h3>
         <p className="text-xs text-slate-400 mt-1">
           If the email already has an Inframind account, it joins with its own password. Otherwise a
-          new account is created with the password below.
+          new account is created with the password below; pass it on, and they can change it under
+          Settings.
         </p>
       </div>
       <FormError message={error} />
