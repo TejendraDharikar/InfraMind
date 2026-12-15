@@ -1,6 +1,7 @@
 import { initContract } from "@ts-rest/core";
 import { access, commonErrorResponses, MessageResponseSchema } from "../common";
 import {
+  ChangePasswordBodySchema,
   LoginBodySchema,
   RegisterBodySchema,
   SessionResponseSchema,
@@ -42,6 +43,15 @@ export const authenticationContract = c.router(
       responses: { 200: SessionResponseSchema },
       metadata: access({ signedIn: true }),
       summary: "The signed-in user",
+    },
+    changePassword: {
+      method: "PUT",
+      path: "/auth/password",
+      body: ChangePasswordBodySchema,
+      responses: { 200: MessageResponseSchema },
+      metadata: access({ signedIn: true }),
+      summary:
+        "Change your own password (needs the current one; rate-limited like login)",
     },
     socketToken: {
       method: "POST",

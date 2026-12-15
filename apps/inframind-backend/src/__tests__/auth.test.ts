@@ -8,7 +8,7 @@ import {
   sessionCookie,
   useUserDirectory,
 } from "./support";
-import { hashPassword } from "../services/password";
+import { hashPassword, verifyPassword } from "../services/password";
 import {
   SESSION_COOKIE,
   verifySession,
@@ -202,6 +202,75 @@ describe("me", () => {
   it("rejects a token signed with another secret", async () => {
     const forged = sessionCookie("member").replace(/\.[^.]+$/, ".forged");
     await clientFor(app).get("/api/auth/me").set("Cookie", forged).expect(401);
+  });
+});
+
+describe("change password", () => {
+  const NEW_PASSWORD = "a-brand-new-password";
+  const change = (body: object, cookie?: string) => {
+    const req = clientFor(app).put("/api/auth/password");
+    return (cookie ? req.set("Cookie", cookie) : req).send(body);
+  };
+
+  it("needs a session", async () => {
+    await change({
+      currentPassword: PASSWORD,
+      newPassword: NEW_PASSWORD,
+    }).expect(401);
+  });
+
+  it("stores a new hash when the current password is right", async () => {
+    const res = await change(
+      { currentPassword: PASSWORD, newPassword: NEW_PASSWORD },
+      sessionCookie("member"),
+    ).expect(200);
+    expect(res.body).toEqual({ success: true, message: "Password changed" });
+
+    expect(prismaMock.user.findUnique).toHaveBeenCalledWith({
+      where: { id: "member" },
+      omit: { passwordHash: false },
+    });
+    const [{ where, data }] = prismaMock.user.update.mock.calls[0];
+    expect(where).toEqual({ id: "member" });
+    expect(await verifyPassword(NEW_PASSWORD, data.passwordHash)).toBe(true);
+    expect(await verifyPassword(PASSWORD, data.passwordHash)).toBe(false);
+  });
+
+  it("refuses a wrong current password without signing the user out", async () => {
+    const res = await change(
+      { currentPassword: "wrong-password", newPassword: NEW_PASSWORD },
+      sessionCookie("member"),
+    ).expect(400);
+    expect(res.body.error).toBe("Current password is incorrect");
+    expect(prismaMock.user.update).not.toHaveBeenCalled();
+  });
+
+  it("refuses an account that has no password", async () => {
+    await change(
+      { currentPassword: PASSWORD, newPassword: NEW_PASSWORD },
+      sessionCookie("admin"),
+    ).expect(400);
+    expect(prismaMock.user.update).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["is too short", "short"],
+    ["is the same as the current one", PASSWORD],
+  ])("refuses a new password that %s", async (_why, newPassword) => {
+    await change(
+      { currentPassword: PASSWORD, newPassword },
+      sessionCookie("member"),
+    ).expect(400);
+    expect(prismaMock.user.update).not.toHaveBeenCalled();
+  });
+
+  it("works for a user who belongs to no organisation", async () => {
+    prismaMock.membership.findUnique.mockResolvedValue(null);
+    prismaMock.membership.findFirst.mockResolvedValue(null);
+    await change(
+      { currentPassword: PASSWORD, newPassword: NEW_PASSWORD },
+      sessionCookie("member", null),
+    ).expect(200);
   });
 });
 

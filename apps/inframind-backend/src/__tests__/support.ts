@@ -141,7 +141,10 @@ export const useUserDirectory = (...extra: Account[]) => {
   );
 };
 
-export const sessionCookie = (userId: string, organizationId = ORG.id) => {
+export const sessionCookie = (
+  userId: string,
+  organizationId: string | null = ORG.id,
+) => {
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   const { SESSION_COOKIE, signSession } = require("../services/auth");
   return `${SESSION_COOKIE}=${signSession(userId, organizationId)}`;

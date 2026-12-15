@@ -241,7 +241,7 @@ Backend variables, read from `apps/inframind-backend/.env`:
 | `PORT` | no | `5000` | HTTP port |
 | `FRONTEND_ORIGIN` | no | `http://localhost:3000` | Origin allowed by CORS and Socket.io |
 | `SESSION_TTL_SECONDS` | no | `604800` (7 days) | Session and cookie lifetime |
-| `AUTH_RATE_LIMIT` | no | `20` | Login/register attempts per 15 minutes per IP |
+| `AUTH_RATE_LIMIT` | no | `20` | Login, register and password-change attempts per 15 minutes per IP |
 | `TRUST_PROXY` | no | `loopback` | Express `trust proxy` setting, so rate limits see real client IPs |
 | `SEED_ADMIN_EMAIL` | no | `admin@inframind.local` | First SUPER_ADMIN created by `yarn db:seed` |
 | `SEED_ADMIN_PASSWORD` | no | random, printed once | Its password |
@@ -290,7 +290,7 @@ Everything a team monitors belongs to an **organisation**: servers (and so their
 **Adding people.** There is no invite email. On the Users page an `ADMIN` either:
 
 - adds an **existing account** by email (the password field is ignored and their password stays theirs), or
-- creates a **new account** with a starting password, which they should change under Settings.
+- creates a **new account** with a starting password. Pass it on yourself; they then change it under **Settings → Password**.
 
 Removing someone takes them out of the organisation only; their account and other memberships stay.
 
@@ -306,7 +306,8 @@ Removing someone takes them out of the organisation only; their account and othe
 - The user and their membership are reloaded from the database on every request, so a role change, a removal or a deleted account takes effect immediately.
 - Passwords are hashed with scrypt. The hash is excluded from every Prisma query by default; only the login flow asks for it.
 - A wrong password and an unknown email get the same response and take the same time, so the API doesn't reveal which accounts exist.
-- Login and register are rate-limited per client IP. Going over the limit returns `429`.
+- Anyone signed in can change their own password under Settings (`PUT /api/auth/password`). The current password is required, and a wrong one answers `400`, not `401`, so the session stays valid. Other sessions already signed in are not ended.
+- Login, register and password changes are rate-limited per client IP. Going over the limit returns `429`.
 - Socket.io connections must be signed in. In production the frontend (Vercel) and backend (Render) are different sites, so the browser can't send the session cookie to the backend. Instead it calls `POST /api/auth/socket-token` (through the proxied API, where the cookie works) and passes the result as `auth.token`. The token lasts 60 seconds, is fetched again for every reconnect, and is rejected as a session cookie. When both share a site (local dev) the cookie also works.
 
 **Roles**, per organisation, from least to most privileged:
@@ -336,7 +337,7 @@ createServer: {
 },
 ```
 
-A route with no metadata requires a signed-in user with a current organisation, any role (`403` otherwise). `access({ signedIn: true })` needs only a session, for the routes that work before you're in an organisation (`/auth/me`, creating and switching organisations). A whole router can set a default, as `users` and `subscriptions` do with `minRole: "ADMIN"`.
+A route with no metadata requires a signed-in user with a current organisation, any role (`403` otherwise). `access({ signedIn: true })` needs only a session, for the routes that work before you're in an organisation (`/auth/me`, changing your password, creating and switching organisations). A whole router can set a default, as `users` and `subscriptions` do with `minRole: "ADMIN"`.
 
 ## API
 
@@ -367,6 +368,7 @@ Dates are ISO-8601 strings. Enum values are uppercase (`ONLINE`, `CRITICAL`, `RE
 | POST | `/auth/login` | public | Sign in (sets the cookie) |
 | POST | `/auth/logout` | public | Sign out (clears the cookie) |
 | GET | `/auth/me` | session | The current user, organisation, role and all their organisations |
+| PUT | `/auth/password` | session | Change your own password (`currentPassword`, `newPassword`); rate-limited |
 | POST | `/organizations` | session | Create an organisation (you become `SUPER_ADMIN`) and switch to it |
 | POST | `/organizations/:id/switch` | session | Switch the session to an organisation you belong to |
 | PUT | `/organizations/current` | ADMIN | Rename the current organisation |
