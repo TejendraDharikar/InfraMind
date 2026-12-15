@@ -20,7 +20,7 @@ const NAV_ITEMS: NavItem[] = [
   { name: "Metrics", href: "/metrics", icon: "📈" },
   { name: "Alerts", href: "/alerts", icon: "⚠️" },
   { name: "Users", href: "/users", icon: "👥", minRole: "ADMIN" },
-  { name: "Settings", href: "/settings", icon: "⚙️", minRole: "ADMIN" },
+  { name: "Settings", href: "/settings", icon: "⚙️" },
   {
     name: "API Docs",
     href: `${BACKEND_PUBLIC_URL}/api-docs`,

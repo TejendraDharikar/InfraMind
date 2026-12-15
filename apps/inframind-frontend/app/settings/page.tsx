@@ -7,12 +7,101 @@ import { api, errorMessage, type Webhook } from "../lib/api";
 import { useAuth } from "../lib/auth";
 
 export default function SettingsPage() {
-  // Webhook URLs are often secrets, so the API limits them to ADMIN.
+  const { can } = useAuth();
+  // Everyone can change their own password. The organisation and its webhooks
+  // are ADMIN only; webhook URLs are often secrets, so the API limits them too.
   return (
-    <DashboardLayout minRole="ADMIN">
-      <OrganizationSettings />
-      <WebhookSettings />
+    <DashboardLayout>
+      <PasswordSettings />
+      {can("ADMIN") && (
+        <>
+          <OrganizationSettings />
+          <WebhookSettings />
+        </>
+      )}
     </DashboardLayout>
+  );
+}
+
+const inputClass =
+  "w-full bg-navy-800 border border-white/10 rounded-lg px-3 py-2.5 text-sm text-slate-200 focus:outline-none focus:border-electric-blue/50";
+
+/** Changes the signed-in user's own password. */
+function PasswordSettings() {
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setError(null);
+    setSaved(false);
+    if (next !== confirm) {
+      setError("The new passwords don't match");
+      return;
+    }
+    setBusy(true);
+    try {
+      await api.changePassword(current, next);
+      setCurrent("");
+      setNext("");
+      setConfirm("");
+      setSaved(true);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const field = (
+    label: string,
+    value: string,
+    onChange: (value: string) => void,
+    autoComplete: string,
+  ) => (
+    <label className="block flex-1">
+      <span className="block text-xs font-medium text-slate-300 mb-1.5">{label}</span>
+      <input
+        type="password"
+        required
+        minLength={autoComplete === "new-password" ? 8 : undefined}
+        maxLength={128}
+        autoComplete={autoComplete}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={inputClass}
+      />
+    </label>
+  );
+
+  return (
+    <section className="glass-card p-6 mb-8">
+      <h2 className="text-lg font-semibold text-white">Password</h2>
+      <p className="text-sm text-slate-400 mt-1 mb-4">
+        If an admin set up your account, change the starting password they gave you. At least 8
+        characters.
+      </p>
+      <form onSubmit={save} className="flex flex-col lg:flex-row gap-3 lg:items-end">
+        {field("Current password", current, setCurrent, "current-password")}
+        {field("New password", next, setNext, "new-password")}
+        {field("Confirm new password", confirm, setConfirm, "new-password")}
+        <button
+          type="submit"
+          disabled={busy}
+          className="bg-electric-blue hover:bg-blue-500 text-white px-5 py-2.5 text-sm font-medium rounded-lg transition-colors disabled:opacity-50"
+        >
+          {busy ? "Saving…" : "Change password"}
+        </button>
+      </form>
+      <div className="mt-3">
+        <FormError message={error} />
+        {saved && <p className="text-sm text-emerald-400">Password changed.</p>}
+      </div>
+    </section>
   );
 }
 
@@ -54,7 +143,7 @@ function OrganizationSettings() {
             maxLength={100}
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="w-full bg-navy-800 border border-white/10 rounded-lg px-3 py-2.5 text-sm text-slate-200 focus:outline-none focus:border-electric-blue/50"
+            className={inputClass}
           />
         </label>
         <button

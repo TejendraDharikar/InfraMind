@@ -121,6 +121,12 @@ export const api = {
   register: (body: TRegisterBodySchema) =>
     unwrap(client.authentication.register({ body })).then(data),
   logout: () => unwrap(client.authentication.logout()),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    unwrap(
+      client.authentication.changePassword({
+        body: { currentPassword, newPassword },
+      }),
+    ),
   // Organisations: creating or switching one also switches the session to it.
   createOrganization: (name: string) =>
     unwrap(client.organizations.createOrganization({ body: { name } })).then(

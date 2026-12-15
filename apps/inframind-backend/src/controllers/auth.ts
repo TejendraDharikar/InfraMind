@@ -98,6 +98,39 @@ export const logout: AppRouteImplementation<C["logout"]> = async ({ res }) => {
 export const me: AppRouteImplementation<C["me"]> = async ({ req }) =>
   ok(await sessionBody(currentUser(req), req.membership ?? null));
 
+/**
+ * Changes the signed-in user's own password. The current password is required,
+ * so a session left open on someone else's computer can't be used to lock the
+ * owner out. A wrong one is a 400, not a 401: the session itself is still valid.
+ */
+export const changePassword: AppRouteImplementation<
+  C["changePassword"]
+> = async ({ req, body }) => {
+  const { id } = currentUser(req);
+  const user = await prisma.user.findUnique({
+    where: { id },
+    omit: { passwordHash: false },
+  });
+  let matches = false;
+  if (user?.passwordHash) {
+    matches = await verifyPassword(body.currentPassword, user.passwordHash);
+  } else {
+    await burnPasswordCheck(body.currentPassword); // same timing either way
+  }
+  if (!matches) {
+    return {
+      status: 400,
+      body: { success: false, error: "Current password is incorrect" },
+    };
+  }
+
+  await prisma.user.update({
+    where: { id },
+    data: { passwordHash: await hashPassword(body.newPassword) },
+  });
+  return { status: 200, body: { success: true, message: "Password changed" } };
+};
+
 export const socketToken: AppRouteImplementation<C["socketToken"]> = async ({
   req,
 }) => {
