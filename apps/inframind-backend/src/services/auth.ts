@@ -19,6 +19,14 @@ const cookieOptions: CookieOptions = {
 export interface SessionClaims {
   userId: string;
   organizationId: string | null;
+  /** Must equal the user's current sessionVersion, or the token is stale. */
+  sessionVersion: number;
+}
+
+/** Whom a token is signed for. */
+export interface TokenSubject {
+  id: string;
+  sessionVersion: number;
 }
 
 const claimsFrom = (payload: string | jwt.JwtPayload): SessionClaims | null =>
@@ -26,15 +34,17 @@ const claimsFrom = (payload: string | jwt.JwtPayload): SessionClaims | null =>
     ? {
         userId: payload.sub,
         organizationId: typeof payload.org === "string" ? payload.org : null,
+        // Tokens signed before session versions existed count as version 0.
+        sessionVersion: typeof payload.sv === "number" ? payload.sv : 0,
       }
     : null;
 
 export const signSession = (
-  userId: string,
+  user: TokenSubject,
   organizationId: string | null = null,
 ): string =>
-  jwt.sign({ org: organizationId }, env.jwtSecret, {
-    subject: userId,
+  jwt.sign({ org: organizationId, sv: user.sessionVersion }, env.jwtSecret, {
+    subject: user.id,
     expiresIn: env.sessionTtlSeconds,
     algorithm: "HS256",
   });
@@ -64,11 +74,11 @@ const SOCKET_AUDIENCE = "inframind:socket";
 export const SOCKET_TOKEN_TTL_SECONDS = 60;
 
 export const signSocketToken = (
-  userId: string,
+  user: TokenSubject,
   organizationId: string,
 ): string =>
-  jwt.sign({ org: organizationId }, env.jwtSecret, {
-    subject: userId,
+  jwt.sign({ org: organizationId, sv: user.sessionVersion }, env.jwtSecret, {
+    subject: user.id,
     audience: SOCKET_AUDIENCE,
     expiresIn: SOCKET_TOKEN_TTL_SECONDS,
     algorithm: "HS256",
@@ -91,10 +101,10 @@ export const verifySocketToken = (token: string): SessionClaims | null => {
 /** Sets the session cookie. Called again to switch organisation. */
 export const startSession = (
   res: Response,
-  userId: string,
+  user: TokenSubject,
   organizationId: string | null,
 ) => {
-  res.cookie(SESSION_COOKIE, signSession(userId, organizationId), {
+  res.cookie(SESSION_COOKIE, signSession(user, organizationId), {
     ...cookieOptions,
     maxAge: env.sessionTtlSeconds * 1000,
   });

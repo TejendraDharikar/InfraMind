@@ -306,7 +306,7 @@ Removing someone takes them out of the organisation only; their account and othe
 - The user and their membership are reloaded from the database on every request, so a role change, a removal or a deleted account takes effect immediately.
 - Passwords are hashed with scrypt. The hash is excluded from every Prisma query by default; only the login flow asks for it.
 - A wrong password and an unknown email get the same response and take the same time, so the API doesn't reveal which accounts exist.
-- Anyone signed in can change their own password under Settings (`PUT /api/auth/password`). The current password is required, and a wrong one answers `400`, not `401`, so the session stays valid. Other sessions already signed in are not ended.
+- Anyone signed in can change their own password under Settings (`PUT /api/auth/password`). The current password is required, and a wrong one answers `400`, not `401`, so the session stays valid. A change **signs the user out everywhere else**: every token carries the user's `sessionVersion`, the change increments it, tokens with an older version are refused, and the user's open Socket.io connections are closed. The browser that made the change gets a fresh cookie and stays signed in.
 - Login, register and password changes are rate-limited per client IP. Going over the limit returns `429`.
 - Socket.io connections must be signed in. In production the frontend (Vercel) and backend (Render) are different sites, so the browser can't send the session cookie to the backend. Instead it calls `POST /api/auth/socket-token` (through the proxied API, where the cookie works) and passes the result as `auth.token`. The token lasts 60 seconds, is fetched again for every reconnect, and is rejected as a session cookie. When both share a site (local dev) the cookie also works.
 
@@ -368,7 +368,7 @@ Dates are ISO-8601 strings. Enum values are uppercase (`ONLINE`, `CRITICAL`, `RE
 | POST | `/auth/login` | public | Sign in (sets the cookie) |
 | POST | `/auth/logout` | public | Sign out (clears the cookie) |
 | GET | `/auth/me` | session | The current user, organisation, role and all their organisations |
-| PUT | `/auth/password` | session | Change your own password (`currentPassword`, `newPassword`); rate-limited |
+| PUT | `/auth/password` | session | Change your own password (`currentPassword`, `newPassword`) and end your other sessions; rate-limited |
 | POST | `/organizations` | session | Create an organisation (you become `SUPER_ADMIN`) and switch to it |
 | POST | `/organizations/:id/switch` | session | Switch the session to an organisation you belong to |
 | PUT | `/organizations/current` | ADMIN | Rename the current organisation |

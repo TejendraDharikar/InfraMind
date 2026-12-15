@@ -91,6 +91,7 @@ describe("register", () => {
     expect(verifySession(token)).toEqual({
       userId: "new",
       organizationId: ORG.id,
+      sessionVersion: 0,
     });
   });
 
@@ -199,6 +200,19 @@ describe("me", () => {
     await clientFor(app).get("/api/auth/me").expect(401);
   });
 
+  it("refuses a session signed before the last password change", async () => {
+    // The member changed their password once: sessionVersion is now 1.
+    useUserDirectory({ ...memberWithPassword, sessionVersion: 1 });
+    await clientFor(app)
+      .get("/api/auth/me")
+      .set("Cookie", sessionCookie("member", ORG.id, 0))
+      .expect(401);
+    await clientFor(app)
+      .get("/api/auth/me")
+      .set("Cookie", sessionCookie("member", ORG.id, 1))
+      .expect(200);
+  });
+
   it("rejects a token signed with another secret", async () => {
     const forged = sessionCookie("member").replace(/\.[^.]+$/, ".forged");
     await clientFor(app).get("/api/auth/me").set("Cookie", forged).expect(401);
@@ -207,6 +221,14 @@ describe("me", () => {
 
 describe("change password", () => {
   const NEW_PASSWORD = "a-brand-new-password";
+  // The update bumps the session version; the mock answers as the database would.
+  beforeEach(() =>
+    prismaMock.user.update.mockImplementation(async ({ where }) => ({
+      ...memberWithPassword,
+      id: where.id,
+      sessionVersion: 1,
+    })),
+  );
   const change = (body: object, cookie?: string) => {
     const req = clientFor(app).put("/api/auth/password");
     return (cookie ? req.set("Cookie", cookie) : req).send(body);
@@ -224,7 +246,10 @@ describe("change password", () => {
       { currentPassword: PASSWORD, newPassword: NEW_PASSWORD },
       sessionCookie("member"),
     ).expect(200);
-    expect(res.body).toEqual({ success: true, message: "Password changed" });
+    expect(res.body).toEqual({
+      success: true,
+      message: "Password changed. You've been signed out everywhere else.",
+    });
 
     expect(prismaMock.user.findUnique).toHaveBeenCalledWith({
       where: { id: "member" },
@@ -234,6 +259,17 @@ describe("change password", () => {
     expect(where).toEqual({ id: "member" });
     expect(await verifyPassword(NEW_PASSWORD, data.passwordHash)).toBe(true);
     expect(await verifyPassword(PASSWORD, data.passwordHash)).toBe(false);
+    // Ends every other session...
+    expect(data.sessionVersion).toEqual({ increment: 1 });
+    // ...but keeps this one: a fresh cookie at the new version, same organisation.
+    const token = (sessionSetCookie(res.headers) ?? "")
+      .split(";")[0]
+      .split("=")[1];
+    expect(verifySession(token ?? "")).toEqual({
+      userId: "member",
+      organizationId: ORG.id,
+      sessionVersion: 1,
+    });
   });
 
   it("refuses a wrong current password without signing the user out", async () => {
@@ -288,6 +324,7 @@ describe("socket token", () => {
     expect(verifySocketToken(token)).toEqual({
       userId: accounts.viewer.id,
       organizationId: ORG.id,
+      sessionVersion: 0,
     });
 
     // Usable for the socket handshake only, never as the session cookie.
