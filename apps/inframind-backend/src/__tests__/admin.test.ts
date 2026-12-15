@@ -31,8 +31,17 @@ describe("users (members of the current organisation)", () => {
     const res = await asAdmin.get("/api/users").expect(200);
     expect(res.body).toMatchObject({
       success: true,
-      data: [{ ...accounts.admin, createdAt: "2026-11-01T00:00:00.000Z" }],
+      data: [
+        {
+          id: accounts.admin.id,
+          email: accounts.admin.email,
+          name: accounts.admin.name,
+          role: accounts.admin.role,
+          createdAt: "2026-11-01T00:00:00.000Z",
+        },
+      ],
     });
+    expect(res.body.data[0]).not.toHaveProperty("sessionVersion");
     expect(prismaMock.membership.findMany).toHaveBeenCalledWith(
       expect.objectContaining({ where: { organizationId: "org1" } }),
     );
@@ -84,6 +93,7 @@ describe("users (members of the current organisation)", () => {
       email: "outsider@inframind.io",
       name: "Out",
       createdAt: new Date("2026-11-01T00:00:00.000Z"),
+      sessionVersion: 0,
     };
     // An account that exists but is not a member of this organisation.
     const directory = implementationOf(prismaMock.user.findUnique);

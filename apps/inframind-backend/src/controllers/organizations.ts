@@ -21,7 +21,7 @@ export const createOrganization: AppRouteImplementation<
     },
     include: { organization: true },
   });
-  startSession(res, user.id, membership.organizationId);
+  startSession(res, user, membership.organizationId);
   return created(await sessionBody(user, membership));
 };
 
@@ -37,7 +37,7 @@ export const switchOrganization: AppRouteImplementation<
     include: { organization: true },
   });
   if (!membership) return notFound("Organisation");
-  startSession(res, user.id, membership.organizationId);
+  startSession(res, user, membership.organizationId);
   return ok(await sessionBody(user, membership));
 };
 

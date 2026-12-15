@@ -61,7 +61,14 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
     });
     setSocket(connection);
     connection.on("connect", () => setStatus("live"));
-    connection.on("disconnect", () => setStatus("offline"));
+    connection.on("disconnect", (reason) => {
+      setStatus("offline");
+      // The backend closes a user's connections when their password changes.
+      // Socket.io doesn't retry those by itself, so try once: this browser has
+      // a fresh session and gets back in; any other session gets a 401 for its
+      // socket token, which signs it out.
+      if (reason === "io server disconnect") connection.connect();
+    });
     connection.on("connect_error", () => setStatus("offline"));
     return () => {
       connection.disconnect();

@@ -54,6 +54,7 @@ const account = (id: string, role: Role) => ({
   email: `${id}@inframind.io`,
   name: id,
   createdAt: joined,
+  sessionVersion: 0,
   /** Their role in ORG (a membership, not a column of the user). */
   role,
 });
@@ -141,13 +142,20 @@ export const useUserDirectory = (...extra: Account[]) => {
   );
 };
 
+/** Whom to sign a token for: a user id, at a session version (default 0). */
+export const subject = (id: string, sessionVersion = 0) => ({
+  id,
+  sessionVersion,
+});
+
 export const sessionCookie = (
   userId: string,
   organizationId: string | null = ORG.id,
+  sessionVersion = 0,
 ) => {
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   const { SESSION_COOKIE, signSession } = require("../services/auth");
-  return `${SESSION_COOKIE}=${signSession(userId, organizationId)}`;
+  return `${SESSION_COOKIE}=${signSession(subject(userId, sessionVersion), organizationId)}`;
 };
 
 /** A supertest client, signed in as `user` when given. */

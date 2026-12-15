@@ -31,7 +31,10 @@ export const initSocket = (httpServer: HttpServer, corsOrigin: string) => {
       }
       socket.data.userId = session.user.id;
       socket.data.organizationId = session.membership.organizationId;
-      await socket.join(organizationRoom(session.membership.organizationId));
+      await socket.join([
+        organizationRoom(session.membership.organizationId),
+        userRoom(session.user.id),
+      ]);
       next();
     } catch (err) {
       next(err as Error);
@@ -57,6 +60,16 @@ export type SocketEvent =
   | "server_deleted";
 
 const organizationRoom = (organizationId: string) => `org:${organizationId}`;
+const userRoom = (userId: string) => `user:${userId}`;
+
+/**
+ * Closes every live connection of one user, e.g. after a password change ends
+ * their sessions. Each must reconnect with a fresh socket token, which only a
+ * still-valid session can get. A no-op when sockets are not running.
+ */
+export const disconnectUser = (userId: string) => {
+  io?.in(userRoom(userId)).disconnectSockets(true);
+};
 
 /**
  * Sends an event to the members of one organisation who are connected.

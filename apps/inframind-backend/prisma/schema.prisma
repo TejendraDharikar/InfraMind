@@ -51,16 +51,19 @@ model Membership {
 }
 
 model User {
-  id           String       @id @default(cuid())
-  email        String       @unique
-  name         String?
+  id             String       @id @default(cuid())
+  email          String       @unique
+  name           String?
   // scrypt hash (see src/services/auth.ts); null for accounts that cannot log in
-  passwordHash String?
-  memberships  Membership[]
-  servers      Server[]
-  alerts       Alert[]
-  createdAt    DateTime     @default(now())
-  projects     Project[]
+  passwordHash   String?
+  // Copied into every session token; bumping it (on a password change) ends
+  // every session signed before, everywhere
+  sessionVersion Int          @default(0)
+  memberships    Membership[]
+  servers        Server[]
+  alerts         Alert[]
+  createdAt      DateTime     @default(now())
+  projects       Project[]
 }
 
 model Project {

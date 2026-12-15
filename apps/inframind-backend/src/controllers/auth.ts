@@ -14,6 +14,7 @@ import {
   verifyPassword,
 } from "../services/password";
 import { defaultOrganizationName, sessionBody } from "../services/session";
+import { disconnectUser } from "../socket";
 import { created, ok } from "./helpers";
 
 type C = typeof authenticationContract;
@@ -61,7 +62,7 @@ export const register: AppRouteImplementation<C["register"]> = async ({
   });
   const { memberships, ...account } = user;
   const membership = memberships[0];
-  startSession(res, user.id, membership.organizationId);
+  startSession(res, user, membership.organizationId);
   return created(await sessionBody(account, membership));
 };
 
@@ -86,7 +87,7 @@ export const login: AppRouteImplementation<C["login"]> = async ({
   const { passwordHash, ...publicUser } = user;
   // Signing in opens the oldest organisation; the user can switch from there.
   const membership = await findMembership(user.id, null);
-  startSession(res, user.id, membership?.organizationId ?? null);
+  startSession(res, user, membership?.organizationId ?? null);
   return ok(await sessionBody(publicUser, membership));
 };
 
@@ -102,10 +103,14 @@ export const me: AppRouteImplementation<C["me"]> = async ({ req }) =>
  * Changes the signed-in user's own password. The current password is required,
  * so a session left open on someone else's computer can't be used to lock the
  * owner out. A wrong one is a 400, not a 401: the session itself is still valid.
+ *
+ * Every other session ends: the user's sessionVersion goes up, so tokens
+ * signed before no longer verify, and their live connections are closed. This
+ * browser gets a fresh cookie and stays signed in.
  */
 export const changePassword: AppRouteImplementation<
   C["changePassword"]
-> = async ({ req, body }) => {
+> = async ({ req, res, body }) => {
   const { id } = currentUser(req);
   const user = await prisma.user.findUnique({
     where: { id },
@@ -124,11 +129,23 @@ export const changePassword: AppRouteImplementation<
     };
   }
 
-  await prisma.user.update({
+  const updated = await prisma.user.update({
     where: { id },
-    data: { passwordHash: await hashPassword(body.newPassword) },
+    data: {
+      passwordHash: await hashPassword(body.newPassword),
+      sessionVersion: { increment: 1 },
+    },
   });
-  return { status: 200, body: { success: true, message: "Password changed" } };
+  startSession(res, updated, req.membership?.organizationId ?? null);
+  // This browser's own connection closes too; it reconnects with the new cookie.
+  disconnectUser(id);
+  return {
+    status: 200,
+    body: {
+      success: true,
+      message: "Password changed. You've been signed out everywhere else.",
+    },
+  };
 };
 
 export const socketToken: AppRouteImplementation<C["socketToken"]> = async ({
@@ -136,7 +153,7 @@ export const socketToken: AppRouteImplementation<C["socketToken"]> = async ({
 }) => {
   const { user, organizationId } = currentMember(req);
   return ok({
-    token: signSocketToken(user.id, organizationId),
+    token: signSocketToken(user, organizationId),
     expiresIn: SOCKET_TOKEN_TTL_SECONDS,
   });
 };

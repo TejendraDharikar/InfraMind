@@ -58,7 +58,8 @@ const loadSession = async (
 ): Promise<Session | null> => {
   if (!claims) return null;
   const user = await prisma.user.findUnique({ where: { id: claims.userId } });
-  if (!user) return null;
+  // A token signed before the last password change is no longer valid.
+  if (!user || user.sessionVersion !== claims.sessionVersion) return null;
   return {
     user,
     membership: await findMembership(user.id, claims.organizationId),

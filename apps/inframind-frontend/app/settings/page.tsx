@@ -83,7 +83,7 @@ function PasswordSettings() {
       <h2 className="text-lg font-semibold text-white">Password</h2>
       <p className="text-sm text-slate-400 mt-1 mb-4">
         If an admin set up your account, change the starting password they gave you. At least 8
-        characters.
+        characters. Changing it signs you out on every other device.
       </p>
       <form onSubmit={save} className="flex flex-col lg:flex-row gap-3 lg:items-end">
         {field("Current password", current, setCurrent, "current-password")}
@@ -99,7 +99,11 @@ function PasswordSettings() {
       </form>
       <div className="mt-3">
         <FormError message={error} />
-        {saved && <p className="text-sm text-emerald-400">Password changed.</p>}
+        {saved && (
+          <p className="text-sm text-emerald-400">
+            Password changed. You&apos;ve been signed out everywhere else.
+          </p>
+        )}
       </div>
     </section>
   );
