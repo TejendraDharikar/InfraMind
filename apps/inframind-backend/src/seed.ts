@@ -10,51 +10,88 @@ import { hashPassword } from "./services/password";
 async function main() {
   console.log("🌱 Seeding Inframind database...\n");
 
-  // Clear existing data
-  await prisma.alert.deleteMany();
-  await prisma.metric.deleteMany();
-  await prisma.server.deleteMany();
-  console.log("  ✓ Cleared existing data");
-
   // Bootstrap a SUPER_ADMIN (users are kept between seeds).
   const adminEmail = (
     process.env.SEED_ADMIN_EMAIL ?? "admin@inframind.local"
   ).toLowerCase();
-  const existingAdmin = await prisma.user.findUnique({
-    where: { email: adminEmail },
-  });
-  if (existingAdmin) {
+  let admin = await prisma.user.findUnique({ where: { email: adminEmail } });
+  if (admin) {
     console.log(`  ✓ Admin ${adminEmail} already exists`);
   } else {
     const password =
       process.env.SEED_ADMIN_PASSWORD ?? randomBytes(12).toString("base64url");
-    await prisma.user.create({
+    admin = await prisma.user.create({
       data: {
         email: adminEmail,
         name: "Admin",
-        role: "SUPER_ADMIN",
         passwordHash: await hashPassword(password),
       },
     });
-    console.log(`  ✓ Created SUPER_ADMIN ${adminEmail}`);
+    console.log(`  ✓ Created ${adminEmail}`);
     if (!process.env.SEED_ADMIN_PASSWORD) {
       console.log(`    password: ${password}  (shown once — change it)`);
     }
   }
 
+  // The demo data lives in the admin's first organisation, created (with the
+  // admin as owner) if they have none. Only that organisation is reset:
+  // other organisations in the same database are never touched.
+  const membership =
+    (await prisma.membership.findFirst({
+      where: { userId: admin.id },
+      orderBy: { createdAt: "asc" },
+      include: { organization: true },
+    })) ??
+    (await prisma.membership.create({
+      data: {
+        user: { connect: { id: admin.id } },
+        role: "SUPER_ADMIN",
+        organization: { create: { name: "Inframind" } },
+      },
+      include: { organization: true },
+    }));
+  const organizationId = membership.organizationId;
+  console.log(
+    `  ✓ Using organisation "${membership.organization.name}" (${membership.role})`,
+  );
+
+  // Metrics and alerts go with their servers (onDelete: Cascade).
+  await prisma.server.deleteMany({ where: { organizationId } });
+  console.log("  ✓ Cleared its servers, metrics and alerts");
+
   // Create demo servers
   const servers = await Promise.all([
     prisma.server.create({
-      data: { name: "web-prod-01", hostName: "10.0.1.10", status: "ONLINE" },
+      data: {
+        name: "web-prod-01",
+        hostName: "10.0.1.10",
+        status: "ONLINE",
+        organizationId,
+      },
     }),
     prisma.server.create({
-      data: { name: "api-prod-01", hostName: "10.0.1.20", status: "ONLINE" },
+      data: {
+        name: "api-prod-01",
+        hostName: "10.0.1.20",
+        status: "ONLINE",
+        organizationId,
+      },
     }),
     prisma.server.create({
-      data: { name: "db-primary", hostName: "10.0.2.10", status: "DEGRADED" },
+      data: {
+        name: "db-primary",
+        hostName: "10.0.2.10",
+        status: "DEGRADED",
+        organizationId,
+      },
     }),
     prisma.server.create({
-      data: { name: "cache-redis-01", hostName: "10.0.3.10", status: "ONLINE" },
+      data: {
+        name: "cache-redis-01",
+        hostName: "10.0.3.10",
+        status: "ONLINE",
+        organizationId,
+      },
     }),
   ]);
   console.log(`  ✓ Created ${servers.length} servers`);

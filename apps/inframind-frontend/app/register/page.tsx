@@ -12,6 +12,7 @@ function RegisterForm() {
   const next = safeNextPath(useSearchParams().get("next"));
 
   const [name, setName] = useState("");
+  const [organizationName, setOrganizationName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -31,7 +32,12 @@ function RegisterForm() {
     }
     setBusy(true);
     try {
-      await register(email, password, name.trim() || undefined);
+      await register(
+        email,
+        password,
+        name.trim() || undefined,
+        organizationName.trim() || undefined,
+      );
       enterApp(next);
     } catch (err) {
       setError(errorMessage(err));
@@ -42,7 +48,7 @@ function RegisterForm() {
   return (
     <AuthCard
       title="Create your account"
-      subtitle="New accounts start as members. An admin can change your role."
+      subtitle="You'll own a new organisation. To join an existing one, ask its admin to add you instead."
       footer={
         <>
           Already have an account?{" "}
@@ -63,6 +69,15 @@ function RegisterForm() {
           value={name}
           maxLength={100}
           onChange={(e) => setName(e.target.value)}
+        />
+        <Field
+          label="Organisation name"
+          autoComplete="organization"
+          maxLength={100}
+          placeholder={`${name.trim() || "Your"}'s organisation`}
+          hint="Your workspace. You can rename it later."
+          value={organizationName}
+          onChange={(e) => setOrganizationName(e.target.value)}
         />
         <Field
           label="Email"

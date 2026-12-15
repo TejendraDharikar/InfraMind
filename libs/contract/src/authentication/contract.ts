@@ -17,7 +17,8 @@ export const authenticationContract = c.router(
       body: RegisterBodySchema,
       responses: { 201: SessionResponseSchema },
       metadata: access({ public: true }),
-      summary: "Create a MEMBER account and start a session",
+      summary:
+        "Create an account and its own organisation (as owner), and start a session",
     },
     login: {
       method: "POST",
@@ -39,6 +40,7 @@ export const authenticationContract = c.router(
       method: "GET",
       path: "/auth/me",
       responses: { 200: SessionResponseSchema },
+      metadata: access({ signedIn: true }),
       summary: "The signed-in user",
     },
     socketToken: {

@@ -37,7 +37,7 @@ describe("servers", () => {
     expect(res.body.data[0].metrics[0].timestamp).toBe(ISO);
     expect(prismaMock.server.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { status: "DEGRADED" },
+        where: { organizationId: "org1", status: "DEGRADED" },
         take: 5,
         skip: 5,
       }),
@@ -49,7 +49,7 @@ describe("servers", () => {
   });
 
   it("gets a server with recent metrics and alerts", async () => {
-    prismaMock.server.findUnique.mockResolvedValue({
+    prismaMock.server.findFirst.mockResolvedValue({
       ...server,
       metrics: [metric],
       alerts: [alert],
@@ -59,7 +59,7 @@ describe("servers", () => {
   });
 
   it("returns 404 for an unknown server", async () => {
-    prismaMock.server.findUnique.mockResolvedValue(null);
+    prismaMock.server.findFirst.mockResolvedValue(null);
     await api.get("/api/servers/nope").expect(404);
   });
 
@@ -74,12 +74,14 @@ describe("servers", () => {
         name: "web-prod-01",
         hostName: "10.0.1.10",
         status: "ONLINE",
+        organizationId: "org1",
         userId: "member",
       },
     });
   });
 
   it("updates and deletes a server", async () => {
+    prismaMock.server.count.mockResolvedValue(1);
     prismaMock.server.update.mockResolvedValue({
       ...server,
       status: "OFFLINE",
@@ -95,7 +97,7 @@ describe("servers", () => {
 
   it("refuses to send a response that breaks the contract", async () => {
     jest.spyOn(console, "error").mockImplementation(() => undefined);
-    prismaMock.server.findUnique.mockResolvedValue({
+    prismaMock.server.findFirst.mockResolvedValue({
       ...server,
       status: "stable",
     });
@@ -116,9 +118,9 @@ describe("metrics", () => {
   });
 
   it("gets a metric, or 404", async () => {
-    prismaMock.metric.findUnique.mockResolvedValueOnce(metric);
+    prismaMock.metric.findFirst.mockResolvedValueOnce(metric);
     await api.get("/api/metrics/m1").expect(200);
-    prismaMock.metric.findUnique.mockResolvedValueOnce(null);
+    prismaMock.metric.findFirst.mockResolvedValueOnce(null);
     await api.get("/api/metrics/nope").expect(404);
   });
 
@@ -149,7 +151,7 @@ describe("metrics", () => {
   };
 
   it("records a healthy metric without raising alerts", async () => {
-    prismaMock.server.findUnique.mockResolvedValue(server);
+    prismaMock.server.findFirst.mockResolvedValue(server);
     prismaMock.metric.create.mockResolvedValue(metric);
     const res = await api.post("/api/metrics").send(reading).expect(201);
     expect(res.body.data.alerts).toEqual([]);
@@ -160,7 +162,7 @@ describe("metrics", () => {
   it("raises a CRITICAL alert and degrades the server on a spike", async () => {
     const spike = { ...reading, cpuUsage: 95 };
     const critical = { ...alert, severity: "CRITICAL", type: "cpu" };
-    prismaMock.server.findUnique.mockResolvedValue(server);
+    prismaMock.server.findFirst.mockResolvedValue(server);
     prismaMock.metric.create.mockResolvedValue({ ...metric, cpuUsage: 95 });
     prismaMock.alert.findMany.mockResolvedValue([]);
     prismaMock.alert.create.mockResolvedValue(critical);
@@ -188,7 +190,7 @@ describe("metrics", () => {
   });
 
   it("doesn't repeat an alert that is still unresolved", async () => {
-    prismaMock.server.findUnique.mockResolvedValue(server);
+    prismaMock.server.findFirst.mockResolvedValue(server);
     prismaMock.metric.create.mockResolvedValue({ ...metric, cpuUsage: 95 });
     prismaMock.alert.findMany.mockResolvedValue([
       { type: "cpu", severity: "CRITICAL" },
@@ -209,7 +211,7 @@ describe("metrics", () => {
   });
 
   it("returns 404 when recording for an unknown server", async () => {
-    prismaMock.server.findUnique.mockResolvedValue(null);
+    prismaMock.server.findFirst.mockResolvedValue(null);
     await api.post("/api/metrics").send(reading).expect(404);
     expect(prismaMock.metric.create).not.toHaveBeenCalled();
   });
@@ -232,7 +234,11 @@ describe("alerts", () => {
     expect(res.body.data[0].server.name).toBe(server.name);
     expect(prismaMock.alert.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { status: "OPEN", severity: "WARNING" },
+        where: {
+          server: { organizationId: "org1" },
+          status: "OPEN",
+          severity: "WARNING",
+        },
       }),
     );
   });
@@ -242,14 +248,14 @@ describe("alerts", () => {
   });
 
   it("gets an alert, or 404", async () => {
-    prismaMock.alert.findUnique.mockResolvedValueOnce(alert);
+    prismaMock.alert.findFirst.mockResolvedValueOnce(alert);
     await api.get("/api/alerts/a1").expect(200);
-    prismaMock.alert.findUnique.mockResolvedValueOnce(null);
+    prismaMock.alert.findFirst.mockResolvedValueOnce(null);
     await api.get("/api/alerts/nope").expect(404);
   });
 
   it("creates an alert, defaulting status to OPEN", async () => {
-    prismaMock.server.findUnique.mockResolvedValue(server);
+    prismaMock.server.findFirst.mockResolvedValue(server);
     prismaMock.alert.create.mockResolvedValue(alert);
     await api
       .post("/api/alerts")
@@ -264,7 +270,7 @@ describe("alerts", () => {
   });
 
   it("returns 404 when alerting on an unknown server", async () => {
-    prismaMock.server.findUnique.mockResolvedValue(null);
+    prismaMock.server.findFirst.mockResolvedValue(null);
     await api
       .post("/api/alerts")
       .send({ serverId: "x", type: "cpu", message: "hot", severity: "INFO" })
@@ -272,6 +278,7 @@ describe("alerts", () => {
   });
 
   it("stamps resolvedAt when resolving and clears it when reopening", async () => {
+    prismaMock.alert.count.mockResolvedValue(1);
     prismaMock.alert.update.mockResolvedValue({
       ...alert,
       status: "RESOLVED",
@@ -288,6 +295,7 @@ describe("alerts", () => {
   });
 
   it("deletes an alert", async () => {
+    prismaMock.alert.count.mockResolvedValue(1);
     prismaMock.alert.delete.mockResolvedValue(alert);
     await api.delete("/api/alerts/a1").expect(200);
   });
@@ -321,7 +329,7 @@ describe("webhooks", () => {
       ...webhook,
       isActive: false,
     });
-    prismaMock.webhook.findUnique.mockResolvedValue(webhook);
+    prismaMock.webhook.findFirst.mockResolvedValue(webhook);
     prismaMock.webhook.delete.mockResolvedValue(webhook);
 
     await asAdmin.put("/api/webhooks/w1").send({ name: "Ops" }).expect(200);
@@ -335,7 +343,7 @@ describe("webhooks", () => {
   });
 
   it("returns 404 when toggling an unknown webhook", async () => {
-    prismaMock.webhook.findUnique.mockResolvedValue(null);
+    prismaMock.webhook.findFirst.mockResolvedValue(null);
     await asAdmin.put("/api/webhooks/nope/toggle").expect(404);
   });
 });
@@ -391,6 +399,7 @@ describe("errors", () => {
   });
 
   it("maps a missing record on delete to 404", async () => {
+    prismaMock.alert.count.mockResolvedValue(1);
     prismaMock.alert.delete.mockRejectedValue(prismaError("P2025"));
     await api.delete("/api/alerts/nope").expect(404);
   });
@@ -451,11 +460,15 @@ describe("access control", () => {
       .expect(403);
   });
 
-  it("maps a server pointing at an unknown project to 400", async () => {
-    prismaMock.server.create.mockRejectedValue(prismaError("P2003"));
+  it("refuses a project outside the organisation", async () => {
+    prismaMock.project.count.mockResolvedValue(0);
     await api
       .post("/api/servers")
       .send({ name: "x", hostName: "y", projectId: "ghost" })
-      .expect(400);
+      .expect(404);
+    expect(prismaMock.project.count).toHaveBeenCalledWith({
+      where: { id: "ghost", organizationId: "org1" },
+    });
+    expect(prismaMock.server.create).not.toHaveBeenCalled();
   });
 });

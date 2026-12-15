@@ -12,6 +12,8 @@ import {
   type TMetricSchema,
   type TRegisterBodySchema,
   type TServerWithRelationsSchema,
+  type TSessionOrganizationSchema,
+  type TSessionSchema,
   type TUpdateAlertBodySchema,
   type TUpdateUserBodySchema,
   type TUserSchema,
@@ -24,7 +26,11 @@ export type Metric = TMetricSchema;
 export type Alert = TAlertSchema;
 export type DashboardSummary = TDashboardSummarySchema;
 export type Webhook = TWebhookSchema;
+/** A member of the current organisation (Users page). */
 export type User = TUserSchema;
+/** The signed-in user, their current organisation and role, and all their organisations. */
+export type Session = TSessionSchema;
+export type SessionOrganization = TSessionOrganizationSchema;
 export type AgentKey = TAgentKeySchema;
 export type {
   TAlertSeverity as AlertSeverity,
@@ -115,6 +121,20 @@ export const api = {
   register: (body: TRegisterBodySchema) =>
     unwrap(client.authentication.register({ body })).then(data),
   logout: () => unwrap(client.authentication.logout()),
+  // Organisations: creating or switching one also switches the session to it.
+  createOrganization: (name: string) =>
+    unwrap(client.organizations.createOrganization({ body: { name } })).then(
+      data,
+    ),
+  switchOrganization: (id: string) =>
+    unwrap(client.organizations.switchOrganization({ params: { id } })).then(
+      data,
+    ),
+  renameOrganization: (name: string) =>
+    unwrap(
+      client.organizations.updateCurrentOrganization({ body: { name } }),
+    ).then(data),
+
   /** A short-lived token for the Socket.io handshake (see lib/socket.tsx). */
   socketToken: () =>
     unwrap(client.authentication.socketToken()).then(data),

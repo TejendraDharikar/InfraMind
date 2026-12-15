@@ -9,21 +9,30 @@ import {
   useState,
 } from "react";
 import { hasRole } from "@inframind/contract";
-import { api, ApiError, errorMessage, onUnauthorized, type Role, type User } from "./api";
+import { api, ApiError, errorMessage, onUnauthorized, type Role, type Session } from "./api";
 
 type AuthState =
   | { status: "loading" }
   | { status: "signed-out" }
-  | { status: "signed-in"; user: User }
+  | { status: "signed-in"; user: Session }
   | { status: "unreachable"; message: string };
 
 interface AuthContextValue {
   state: AuthState;
-  user: User | null;
-  /** True when signed in with at least `minRole`. */
+  user: Session | null;
+  /** True when signed in with at least `minRole` in the current organisation. */
   can: (minRole: Role) => boolean;
-  login: (email: string, password: string) => Promise<User>;
-  register: (email: string, password: string, name?: string) => Promise<User>;
+  login: (email: string, password: string) => Promise<Session>;
+  register: (
+    email: string,
+    password: string,
+    name?: string,
+    organizationName?: string,
+  ) => Promise<Session>;
+  /** Makes another of the user's organisations current, then reloads into it. */
+  switchOrganization: (id: string) => Promise<void>;
+  /** Creates an organisation the user owns, then reloads into it. */
+  createOrganization: (name: string) => Promise<void>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
 }
@@ -61,16 +70,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return {
       state,
       user,
-      can: (minRole) => !!user && hasRole(user.role, minRole),
+      can: (minRole) => !!user?.role && hasRole(user.role, minRole),
       login: async (email, password) => {
         const signedIn = await api.login({ email, password });
         setState({ status: "signed-in", user: signedIn });
         return signedIn;
       },
-      register: async (email, password, name) => {
-        const created = await api.register({ email, password, name });
+      register: async (email, password, name, organizationName) => {
+        const created = await api.register({ email, password, name, organizationName });
         setState({ status: "signed-in", user: created });
         return created;
+      },
+      // A full reload drops every page's data and the live-update connection,
+      // so nothing from the previous organisation stays on screen.
+      switchOrganization: async (id) => {
+        await api.switchOrganization(id);
+        window.location.assign("/");
+      },
+      createOrganization: async (name) => {
+        await api.createOrganization(name);
+        window.location.assign("/");
       },
       logout: async () => {
         await api.logout().catch(() => undefined);

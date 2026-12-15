@@ -15,33 +15,35 @@ export const usersContract = c.router(
       method: "GET",
       path: "/users",
       responses: { 200: UsersListResponseSchema },
-      summary: "List users",
+      summary: "List the members of the current organisation",
     },
     getUserById: {
       method: "GET",
       path: "/users/:id",
       responses: { 200: UserResponseSchema },
-      summary: "Get a user",
+      summary: "Get a member of the current organisation",
     },
     createUser: {
       method: "POST",
       path: "/users",
       body: CreateUserBodySchema,
       responses: { 201: UserResponseSchema },
-      summary: "Create a user",
+      summary:
+        "Add a member: creates the account, or adds an existing account by email",
     },
     updateUser: {
       method: "PUT",
       path: "/users/:id",
       body: UpdateUserBodySchema,
       responses: { 200: UserResponseSchema },
-      summary: "Update a user",
+      summary: "Update your own details, or another member's role",
     },
     deleteUser: {
       method: "DELETE",
       path: "/users/:id",
       responses: { 200: UserResponseSchema },
-      summary: "Delete a user",
+      summary:
+        "Remove a member from the current organisation (the account itself stays)",
     },
   },
   {

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "../lib/auth";
 import { useSocketStatus } from "../lib/socket";
+import OrganizationSwitcher from "./OrganizationSwitcher";
 import { initials, ROLE_LABEL } from "../lib/status";
 
 const LIVE_STATUS = {
@@ -34,7 +35,8 @@ export default function TopBar() {
   };
 
   return (
-    <header className="h-16 bg-navy-900/50 backdrop-blur-md border-b border-white/5 flex items-center justify-end px-8 sticky top-0 z-10">
+    <header className="h-16 bg-navy-900/50 backdrop-blur-md border-b border-white/5 flex items-center justify-between px-8 sticky top-0 z-10">
+      <OrganizationSwitcher />
       <div className="flex items-center gap-6">
         <div className="flex items-center gap-2" title="Real-time connection to the backend">
           <span className="relative flex h-2.5 w-2.5">
@@ -56,7 +58,7 @@ export default function TopBar() {
             >
               <div className="text-right hidden sm:block">
                 <p className="text-sm font-medium text-slate-200 leading-tight">{user.name ?? user.email}</p>
-                <p className="text-xs text-slate-400">{ROLE_LABEL[user.role]}</p>
+                <p className="text-xs text-slate-400">{user.role && ROLE_LABEL[user.role]}</p>
               </div>
               <div className="h-8 w-8 rounded-full bg-gradient-to-tr from-electric-blue to-electric-cyan p-[2px]">
                 <div className="h-full w-full rounded-full bg-navy-800 flex items-center justify-center border border-navy-900">
@@ -72,7 +74,10 @@ export default function TopBar() {
               >
                 <div className="px-3 py-2 border-b border-white/5 mb-1">
                   <p className="text-sm text-slate-200 truncate">{user.email}</p>
-                  <p className="text-xs text-slate-400">{ROLE_LABEL[user.role]}</p>
+                  <p className="text-xs text-slate-400">
+                    {user.role && ROLE_LABEL[user.role]}
+                    {user.organization && ` · ${user.organization.name}`}
+                  </p>
                 </div>
                 <button
                   role="menuitem"

@@ -20,27 +20,60 @@ enum Role {
   VIEWER
 }
 
-model User {
+// A customer workspace. Everything a team monitors (servers and, through
+// them, metrics and alerts; projects; webhooks; subscriptions) belongs to
+// exactly one organisation, and every query is scoped to the signed-in
+// member's current organisation.
+model Organization {
   id            String         @id @default(cuid())
-  email         String         @unique
-  name          String?
-  // scrypt hash (see src/services/auth.ts); null for accounts that cannot log in
-  passwordHash  String?
-  role          Role           @default(MEMBER)
-  servers       Server[]
-  alerts        Alert[]
+  name          String
   createdAt     DateTime       @default(now())
+  memberships   Membership[]
+  servers       Server[]
   projects      Project[]
+  webhooks      Webhook[]
   subscriptions Subscription[]
 }
 
+// A user's place in an organisation. Roles are per organisation: the same
+// person can own one workspace and only view another.
+model Membership {
+  id             String       @id @default(cuid())
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId         String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId String
+  role           Role         @default(MEMBER)
+  createdAt      DateTime     @default(now())
+
+  @@unique([userId, organizationId])
+  @@index([organizationId])
+}
+
+model User {
+  id           String       @id @default(cuid())
+  email        String       @unique
+  name         String?
+  // scrypt hash (see src/services/auth.ts); null for accounts that cannot log in
+  passwordHash String?
+  memberships  Membership[]
+  servers      Server[]
+  alerts       Alert[]
+  createdAt    DateTime     @default(now())
+  projects     Project[]
+}
+
 model Project {
-  id        String   @id @default(cuid())
-  name      String
-  owner     User     @relation(fields: [ownerId], references: [id])
-  ownerId   String
-  servers   Server[]
-  createdAt DateTime @default(now())
+  id             String       @id @default(cuid())
+  name           String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId String
+  owner          User         @relation(fields: [ownerId], references: [id])
+  ownerId        String
+  servers        Server[]
+  createdAt      DateTime     @default(now())
+
+  @@index([organizationId])
 }
 
 enum Plan {
@@ -50,13 +83,13 @@ enum Plan {
 }
 
 model Subscription {
-  id        String    @id @default(cuid())
-  user      User      @relation(fields: [userId], references: [id])
-  userId    String
-  plan      Plan
-  status    String
-  startedAt DateTime  @default(now())
-  endsAt    DateTime?
+  id             String       @id @default(cuid())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId String
+  plan           Plan
+  status         String
+  startedAt      DateTime     @default(now())
+  endsAt         DateTime?
 }
 
 enum ServerStatus {
@@ -79,12 +112,16 @@ model Server {
   // Last time the server's agent reported
   lastSeenAt     DateTime?
 
-  metrics   Metric[]
-  alerts    Alert[]
-  user      User?    @relation(fields: [userId], references: [id])
-  userId    String?
-  project   Project? @relation(fields: [projectId], references: [id])
-  projectId String?
+  metrics        Metric[]
+  alerts         Alert[]
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId String
+  user           User?        @relation(fields: [userId], references: [id])
+  userId         String?
+  project        Project?     @relation(fields: [projectId], references: [id])
+  projectId      String?
+
+  @@index([organizationId])
 }
 
 model Metric {
@@ -131,11 +168,15 @@ model Alert {
 }
 
 model Webhook {
-  id        String   @id @default(cuid())
-  name      String
-  url       String
-  events    String // Comma-separated list of events e.g. "critical_alert,server_offline"
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id             String       @id @default(cuid())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId String
+  name           String
+  url            String
+  events         String // Comma-separated list of events e.g. "critical_alert,server_offline"
+  isActive       Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([organizationId])
 }
