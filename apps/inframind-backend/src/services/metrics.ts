@@ -1,4 +1,4 @@
-import type { Alert, Server } from "@prisma/client";
+import type { Alert, Metric, Server } from "@prisma/client";
 import type { TAgentMetricBodySchema } from "@inframind/contract";
 import prisma from "../db";
 import { emit } from "../socket";
@@ -27,6 +27,25 @@ export const newAnomalies = (
   );
 
 /**
+ * The newest reading of each server, by server id. Prisma's nested `take: 1`
+ * can't be used for a list of servers: it loads every reading they ever sent
+ * and drops all but one per server.
+ */
+export const latestMetrics = async (serverIds: string[]) => {
+  if (serverIds.length === 0) return new Map<string, Metric>();
+  const metrics = await prisma.$queryRaw<Metric[]>`
+    SELECT latest.*
+    FROM unnest(${serverIds}::text[]) AS wanted(id)
+    CROSS JOIN LATERAL (
+      SELECT * FROM "Metric"
+      WHERE "serverId" = wanted.id
+      ORDER BY "timestamp" DESC
+      LIMIT 1
+    ) AS latest`;
+  return new Map(metrics.map((metric) => [metric.serverId, metric]));
+};
+
+/**
  * Stores a reading and runs anomaly detection on it: each new anomaly becomes
  * an OPEN alert, active webhooks are notified, and a CRITICAL anomaly marks
  * the server DEGRADED. Everything is pushed to browsers over Socket.io.
@@ -39,14 +58,18 @@ export const recordMetric = async (
     data: { ...readings, serverId: server.id },
   });
 
-  const unresolved = await prisma.alert.findMany({
-    where: { serverId: server.id, status: { not: "RESOLVED" } },
-    select: { type: true, severity: true },
-  });
-  const anomalies = newAnomalies(
-    analyzeMetrics({ ...readings, serverName: server.name }),
-    unresolved,
-  );
+  const found = analyzeMetrics({ ...readings, serverName: server.name });
+  // Most readings are normal and need no look at the existing alerts.
+  const anomalies =
+    found.length === 0
+      ? []
+      : newAnomalies(
+          found,
+          await prisma.alert.findMany({
+            where: { serverId: server.id, status: { not: "RESOLVED" } },
+            select: { type: true, severity: true },
+          }),
+        );
 
   const alerts: Alert[] = [];
   for (const anomaly of anomalies) {

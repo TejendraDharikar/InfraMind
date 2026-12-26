@@ -7,7 +7,15 @@ import {
   useUserDirectory,
 } from "./support";
 import { hashAgentKey } from "../services/agent-keys";
-import { markSilentServersOffline } from "../services/heartbeat";
+import { forgetAgentServers } from "../services/agent-servers";
+import {
+  forgetReports,
+  markSeen,
+  markSilentServersOffline,
+  resumeWatching,
+  watchServer,
+  withLastSeen,
+} from "../services/heartbeat";
 import { newAnomalies } from "../services/metrics";
 
 jest.mock("../db", () => ({
@@ -41,7 +49,12 @@ const useAgentKey = (
   );
 };
 
-beforeEach(() => useUserDirectory());
+beforeEach(() => {
+  useUserDirectory();
+  // Both are kept in memory between requests.
+  forgetAgentServers();
+  forgetReports();
+});
 
 describe("agent keys", () => {
   // s1 belongs to the member's organisation.
@@ -111,9 +124,7 @@ describe("agent reports", () => {
 
   it("records a reading for the key’s server and marks it seen", async () => {
     useAgentKey();
-    prismaMock.server.update.mockResolvedValue(server);
     prismaMock.metric.create.mockResolvedValue(metric);
-    prismaMock.alert.findMany.mockResolvedValue([]);
 
     const res = await report().expect(201);
 
@@ -124,8 +135,64 @@ describe("agent reports", () => {
     expect(prismaMock.server.update).toHaveBeenCalledWith({
       where: { id: "s1" },
       data: { lastSeenAt: expect.any(Date) },
+      select: { id: true },
     });
     expect(prismaMock.alert.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("needs only the insert for the readings that follow", async () => {
+    useAgentKey();
+    prismaMock.metric.create.mockResolvedValue(metric);
+
+    for (let i = 0; i < 3; i++) await report().expect(201);
+
+    expect(prismaMock.metric.create).toHaveBeenCalledTimes(3);
+    expect(prismaMock.server.findUnique).toHaveBeenCalledTimes(1);
+    expect(prismaMock.server.update).toHaveBeenCalledTimes(1);
+    expect(prismaMock.alert.findMany).not.toHaveBeenCalled();
+  });
+
+  it("checks the unresolved alerts when a reading is abnormal", async () => {
+    useAgentKey();
+    prismaMock.metric.create.mockResolvedValue(metric);
+    prismaMock.alert.findMany.mockResolvedValue([
+      { type: "cpu", severity: "CRITICAL" },
+    ]);
+    await report()
+      .send({ ...reading, cpuUsage: 99 })
+      .expect(201);
+    expect(prismaMock.alert.findMany).toHaveBeenCalledTimes(1);
+    expect(prismaMock.alert.create).not.toHaveBeenCalled();
+  });
+
+  it("stops accepting a key the moment it is revoked, replaced or its server deleted", async () => {
+    prismaMock.metric.create.mockResolvedValue(metric);
+    prismaMock.server.count.mockResolvedValue(1);
+    prismaMock.server.update.mockResolvedValue(server);
+    prismaMock.server.delete.mockResolvedValue(server);
+    const changes = [
+      () => asMember.delete("/api/servers/s1/agent-key").expect(200),
+      () => asMember.post("/api/servers/s1/agent-key").expect(201),
+      () => asMember.delete("/api/servers/s1").expect(200),
+    ];
+    for (const change of changes) {
+      useAgentKey();
+      await report().expect(201);
+      await change();
+      prismaMock.server.findUnique.mockResolvedValue(null);
+      await report().expect(401);
+    }
+  });
+
+  it("doesn't keep a key lookup that a revoke overtook", async () => {
+    prismaMock.metric.create.mockResolvedValue(metric);
+    prismaMock.server.findUnique.mockImplementationOnce(async () => {
+      forgetAgentServers(); // the revoke lands while the lookup is running
+      return server;
+    });
+    await report().expect(201);
+    prismaMock.server.findUnique.mockResolvedValue(null);
+    await report().expect(401);
   });
 
   it("brings an OFFLINE server back ONLINE and resolves its offline alerts", async () => {
@@ -179,12 +246,13 @@ describe("agent reports", () => {
 });
 
 describe("offline detection", () => {
-  const now = new Date("2026-12-01T10:10:00.000Z");
+  const T0 = new Date("2026-12-01T10:00:00.000Z");
+  const at = (seconds: number) => new Date(T0.getTime() + seconds * 1000);
+  const watched = { ...server, agentKeyPrefix: "imk_aaaaaaaa" };
 
-  it("marks silent agent servers OFFLINE and raises one CRITICAL alert each", async () => {
-    prismaMock.server.findMany.mockResolvedValue([server]);
+  beforeEach(() => {
     prismaMock.server.update.mockResolvedValue({
-      ...server,
+      ...watched,
       status: "OFFLINE",
     });
     prismaMock.alert.create.mockResolvedValue({
@@ -193,19 +261,47 @@ describe("offline detection", () => {
       severity: "CRITICAL",
     });
     prismaMock.webhook.findMany.mockResolvedValue([]);
+  });
 
-    expect(await markSilentServersOffline(120, now)).toBe(1);
+  it("stores the last-seen time once a minute, and shows the exact one", async () => {
+    for (let s = 0; s <= 75; s += 15) await markSeen(watched, at(s));
+    expect(
+      prismaMock.server.update.mock.calls.map(([{ data }]) => data.lastSeenAt),
+    ).toEqual([at(0), at(60)]);
+    expect(withLastSeen({ ...watched, lastSeenAt: at(60) }).lastSeenAt).toEqual(
+      at(75),
+    );
+  });
 
+  it("stores the last-seen time again after a failed write", async () => {
+    prismaMock.server.update.mockRejectedValueOnce(new Error("db down"));
+    await expect(markSeen(watched, at(0))).rejects.toThrow("db down");
+    await markSeen(watched, at(15));
+    expect(prismaMock.server.update).toHaveBeenCalledTimes(2);
+  });
+
+  it("marks silent agent servers OFFLINE and raises one CRITICAL alert each", async () => {
+    await markSeen(watched, at(0));
+    await markSeen(watched, at(45)); // not stored
+    prismaMock.server.findMany.mockResolvedValue([
+      { ...watched, lastSeenAt: at(0) },
+    ]);
+
+    // Counted from the exact time, not the stored one.
+    expect(await markSilentServersOffline(120, at(160))).toBe(0);
+    expect(prismaMock.server.findMany).not.toHaveBeenCalled();
+
+    expect(await markSilentServersOffline(120, at(166))).toBe(1);
     expect(prismaMock.server.findMany).toHaveBeenCalledWith({
       where: {
+        id: { in: ["s1"] },
         agentKeyPrefix: { not: null },
         status: { not: "OFFLINE" },
-        lastSeenAt: { lt: new Date("2026-12-01T10:08:00.000Z") },
       },
     });
     expect(prismaMock.server.update).toHaveBeenCalledWith({
       where: { id: "s1" },
-      data: { status: "OFFLINE" },
+      data: { status: "OFFLINE", lastSeenAt: at(45) },
     });
     expect(prismaMock.alert.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
@@ -215,12 +311,71 @@ describe("offline detection", () => {
         status: "OPEN",
       }),
     });
+
+    expect(await markSilentServersOffline(120, at(400))).toBe(0);
+    expect(prismaMock.server.findMany).toHaveBeenCalledTimes(1);
   });
 
-  it("does nothing when every agent is reporting", async () => {
-    prismaMock.server.findMany.mockResolvedValue([]);
-    expect(await markSilentServersOffline(120, now)).toBe(0);
+  it("tries again when the database fails", async () => {
+    await markSeen(watched, at(0));
+    prismaMock.server.findMany.mockRejectedValueOnce(new Error("db down"));
+    await expect(markSilentServersOffline(120, at(200))).rejects.toThrow();
+    prismaMock.server.findMany.mockResolvedValue([
+      { ...watched, lastSeenAt: at(0) },
+    ]);
+    expect(await markSilentServersOffline(120, at(230))).toBe(1);
+  });
+
+  it("asks the database nothing when every agent is reporting", async () => {
+    await markSeen(watched, at(0));
+    expect(await markSilentServersOffline(120, at(100))).toBe(0);
+    expect(prismaMock.server.findMany).not.toHaveBeenCalled();
     expect(prismaMock.alert.create).not.toHaveBeenCalled();
+  });
+
+  it("stops watching a server that was deleted or lost its key", async () => {
+    await markSeen(watched, at(0));
+    prismaMock.server.findMany.mockResolvedValue([]);
+    expect(await markSilentServersOffline(120, at(200))).toBe(0);
+    expect(await markSilentServersOffline(120, at(230))).toBe(0);
+    expect(prismaMock.server.findMany).toHaveBeenCalledTimes(1);
+    expect(prismaMock.alert.create).not.toHaveBeenCalled();
+  });
+
+  it("leaves a server alone when another instance heard from it", async () => {
+    await markSeen(watched, at(0));
+    prismaMock.server.findMany.mockResolvedValue([
+      { ...watched, lastSeenAt: at(190) },
+    ]);
+    expect(await markSilentServersOffline(120, at(200))).toBe(0);
+    expect(prismaMock.server.update).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: "OFFLINE" }),
+      }),
+    );
+    expect(prismaMock.alert.create).not.toHaveBeenCalled();
+  });
+
+  it("still catches a server that went silent across a restart", async () => {
+    const row = { ...watched, lastSeenAt: at(0) };
+    prismaMock.server.findMany.mockResolvedValue([row]);
+    await resumeWatching();
+    // It may have reported up to a minute after the stored time.
+    expect(await markSilentServersOffline(120, at(170))).toBe(0);
+    expect(await markSilentServersOffline(120, at(190))).toBe(1);
+    expect(prismaMock.server.update).toHaveBeenCalledWith({
+      where: { id: "s1" },
+      data: { status: "OFFLINE" },
+    });
+  });
+
+  it("watches again when a silent server is set back to ONLINE by hand", async () => {
+    const row = { ...watched, lastSeenAt: at(0) };
+    prismaMock.server.findMany.mockResolvedValue([row]);
+    watchServer({ ...row, status: "OFFLINE" });
+    expect(await markSilentServersOffline(120, at(300))).toBe(0);
+    watchServer(row);
+    expect(await markSilentServersOffline(120, at(300))).toBe(1);
   });
 });
 

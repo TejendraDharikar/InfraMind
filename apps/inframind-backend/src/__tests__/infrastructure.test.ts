@@ -25,9 +25,11 @@ const { server, metric, alert, webhook } = fixtures;
 describe("servers", () => {
   it("lists servers with pagination, coercing query strings", async () => {
     prismaMock.server.findMany.mockResolvedValue([
-      { ...server, status: "DEGRADED", metrics: [metric] },
+      { ...server, status: "DEGRADED" },
+      { ...server, id: "s2", status: "DEGRADED" },
     ]);
     prismaMock.server.count.mockResolvedValue(7);
+    prismaMock.$queryRaw.mockResolvedValue([metric]); // s1's newest reading
 
     const res = await api
       .get("/api/servers?status=DEGRADED&limit=5&offset=5")
@@ -35,6 +37,7 @@ describe("servers", () => {
 
     expect(res.body.pagination).toEqual({ total: 7, limit: 5, offset: 5 });
     expect(res.body.data[0].metrics[0].timestamp).toBe(ISO);
+    expect(res.body.data[1].metrics).toEqual([]);
     expect(prismaMock.server.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { organizationId: "org1", status: "DEGRADED" },
@@ -350,15 +353,15 @@ describe("webhooks", () => {
 
 describe("dashboard", () => {
   it("summarises servers, open alerts and 24h averages", async () => {
-    prismaMock.server.count
-      .mockResolvedValueOnce(4) // total
-      .mockResolvedValueOnce(2) // online
-      .mockResolvedValueOnce(1) // degraded
-      .mockResolvedValueOnce(1); // offline
-    prismaMock.alert.count
-      .mockResolvedValueOnce(5) // open
-      .mockResolvedValueOnce(2) // critical
-      .mockResolvedValueOnce(3); // warning
+    prismaMock.server.groupBy.mockResolvedValue([
+      { status: "ONLINE", _count: { _all: 2 } },
+      { status: "OFFLINE", _count: { _all: 1 } },
+    ]);
+    prismaMock.alert.groupBy.mockResolvedValue([
+      { severity: "CRITICAL", _count: { _all: 2 } },
+      { severity: "WARNING", _count: { _all: 3 } },
+      { severity: "INFO", _count: { _all: 1 } },
+    ]);
     prismaMock.metric.aggregate.mockResolvedValue({
       _avg: {
         cpuUsage: 41.236,
@@ -373,12 +376,12 @@ describe("dashboard", () => {
 
     expect(res.body.data).toEqual({
       summary: {
-        totalServers: 4,
-        totalAlerts: 5,
+        totalServers: 3,
+        totalAlerts: 6,
         criticalAlerts: 2,
         warningAlerts: 3,
       },
-      serverStatus: { online: 2, degraded: 1, offline: 1 },
+      serverStatus: { online: 2, degraded: 0, offline: 1 },
       metrics: {
         average: { cpu: 41.24, memory: 50, network: 0, disk: 30 },
         recentDataPoints: 96,
