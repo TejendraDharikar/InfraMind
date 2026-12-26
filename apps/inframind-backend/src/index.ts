@@ -8,6 +8,7 @@ import agentFiles from "./agent-files";
 import router from "./router";
 import { initSocket } from "./socket";
 import { startOfflineMonitor } from "./services/heartbeat";
+import { startMetricCleanup } from "./services/retention";
 import { buildOpenApiDocument } from "./config/openapi";
 
 const port = env.port;
@@ -76,6 +77,7 @@ app.use("/api", (_req: Request, res: Response) => {
 });
 
 startOfflineMonitor(env.agentOfflineAfterSeconds);
+startMetricCleanup(env.metricRetentionDays);
 
 const server = httpServer.listen(port, () => {
   console.log(`\n🚀 Inframind Backend API`);

@@ -13,6 +13,17 @@ const requireSecret = (name: string): string => {
   return value;
 };
 
+/** A whole number of days. Refuses anything else: a typo must not delete data. */
+export const retentionDays = (value: string | undefined): number => {
+  if (value === undefined || value.trim() === "") return 30;
+  if (!/^\d+$/.test(value.trim())) {
+    throw new Error(
+      "METRIC_RETENTION_DAYS must be a whole number of days (0 keeps readings forever)",
+    );
+  }
+  return Number(value);
+};
+
 export const env = {
   isProduction,
   isTest: process.env.NODE_ENV === "test",
@@ -24,4 +35,6 @@ export const env = {
   /** A server whose agent is silent this long is marked OFFLINE. */
   agentOfflineAfterSeconds:
     Number(process.env.AGENT_OFFLINE_AFTER_SECONDS) || 120,
+  /** Readings older than this are deleted for good. 0 keeps them forever. */
+  metricRetentionDays: retentionDays(process.env.METRIC_RETENTION_DAYS),
 };
