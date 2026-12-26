@@ -137,7 +137,8 @@ model Metric {
   networkUsage Float
   diskUsage    Float
 
-  @@index([serverId])
+  // One server's readings by time: its history and its newest reading
+  @@index([serverId, timestamp])
   @@index([timestamp])
 }
 

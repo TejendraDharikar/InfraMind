@@ -150,6 +150,75 @@ export const deliver = async (
   }
 };
 
+/** What each alert type is called once it's over. */
+const RECOVERY_LABEL: Record<string, string> = {
+  cpu: "CPU usage is back to normal",
+  memory: "Memory usage is back to normal",
+  network: "Network usage is back to normal",
+  disk: "Disk usage is back to normal",
+  anomaly: "The metrics that were high together are back to normal",
+  offline: "The server is reporting again",
+};
+
+const duration = (ms: number) => {
+  const minutes = Math.max(1, Math.round(ms / 60000));
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  return hours < 24
+    ? `${hours} h ${minutes % 60} min`
+    : `${Math.floor(hours / 24)} d ${hours % 24} h`;
+};
+
+type ResolvedAlert = AlertLike & { type: string; createdAt: Date };
+
+/** The recovery as plain text, one line per kind of alert that ended. */
+export const recoveryText = (
+  serverName: string,
+  alerts: ResolvedAlert[],
+  now: Date,
+) => {
+  const lines = [...new Set(alerts.map((a) => a.type))].map((type) => {
+    const started = Math.min(
+      ...alerts.filter((a) => a.type === type).map((a) => +a.createdAt),
+    );
+    const label = RECOVERY_LABEL[type] ?? `${type} is resolved`;
+    return `✅ ${label} (after ${duration(+now - started)})`;
+  });
+  return [`Inframind: ${serverName} has recovered`, ...lines].join("\n");
+};
+
+/**
+ * Tells webhooks that alerts have ended. Goes to the webhooks that were told
+ * about them. The JSON keeps `alerts` empty, so an endpoint that treats those
+ * as new problems isn't misled, and lists the ended ones under `resolved`.
+ */
+export const dispatchRecoveryWebhooks = async (
+  server: Pick<Server, "name" | "organizationId">,
+  alerts: ResolvedAlert[],
+  now: Date,
+) => {
+  const text = recoveryText(server.name, alerts, now);
+  await sendToWebhooks(server, alerts, (url) => {
+    switch (webhookFlavor(url)) {
+      case "slack":
+        return { text };
+      case "discord":
+        return { username: "Inframind", content: text.slice(0, 2000) };
+      default:
+        return {
+          server: server.name,
+          alerts: [],
+          resolved: alerts.map(({ type, severity, message }) => ({
+            type,
+            severity,
+            message,
+          })),
+          text,
+        };
+    }
+  });
+};
+
 /**
  * Notify the server's organisation's active webhooks about newly raised
  * alerts. Webhooks subscribed to "all" receive every batch; the rest only
@@ -160,6 +229,17 @@ export const deliver = async (
 export const dispatchAlertWebhooks = async (
   server: Pick<Server, "name" | "organizationId">,
   alerts: AlertLike[],
+) => {
+  await sendToWebhooks(server, alerts, (url) =>
+    webhookBody(url, server.name, alerts),
+  );
+};
+
+/** Posts to the active webhooks that want these alerts. */
+const sendToWebhooks = async (
+  server: Pick<Server, "organizationId">,
+  alerts: AlertLike[],
+  bodyFor: (url: string) => unknown,
 ) => {
   if (alerts.length === 0) return;
 
@@ -172,13 +252,11 @@ export const dispatchAlertWebhooks = async (
     const events = webhook.events.split(",").map((e) => e.trim());
     if (!hasCritical && !events.includes("all")) continue;
 
-    void deliver(webhook, webhookBody(webhook.url, server.name, alerts)).then(
-      (result) => {
-        if (!result.ok) {
-          console.error(`Webhook ${webhook.name} failed: ${result.error}`);
-        }
-      },
-    );
+    void deliver(webhook, bodyFor(webhook.url)).then((result) => {
+      if (!result.ok) {
+        console.error(`Webhook ${webhook.name} failed: ${result.error}`);
+      }
+    });
   }
 };
 

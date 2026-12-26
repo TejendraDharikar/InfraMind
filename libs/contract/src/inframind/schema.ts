@@ -94,6 +94,45 @@ export const GetLatestMetricsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(1000).default(24),
 });
 
+/** How far back a metric history goes, and the length of one step in it. */
+export const METRIC_HISTORY_RANGES = {
+  "1h": { seconds: 60 * 60, stepSeconds: 60 },
+  "24h": { seconds: 24 * 60 * 60, stepSeconds: 15 * 60 },
+  "7d": { seconds: 7 * 24 * 60 * 60, stepSeconds: 2 * 60 * 60 },
+  "30d": { seconds: 30 * 24 * 60 * 60, stepSeconds: 8 * 60 * 60 },
+} as const;
+
+export const MetricHistoryRangeSchema = z.enum(["1h", "24h", "7d", "30d"]);
+export type TMetricHistoryRange = z.infer<typeof MetricHistoryRangeSchema>;
+
+export const GetMetricHistoryQuerySchema = z.object({
+  range: MetricHistoryRangeSchema.default("24h"),
+});
+
+const MetricValuesSchema = z.object({
+  cpuUsage: z.number(),
+  memoryUsage: z.number(),
+  networkUsage: z.number(),
+  diskUsage: z.number(),
+});
+
+/** The readings of one step. Steps without readings are left out. */
+export const MetricHistoryPointSchema = z.object({
+  /** When the step starts. */
+  timestamp: DateTimeSchema,
+  average: MetricValuesSchema,
+  peak: MetricValuesSchema,
+});
+export type TMetricHistoryPoint = z.infer<typeof MetricHistoryPointSchema>;
+
+export const MetricHistorySchema = z.object({
+  range: MetricHistoryRangeSchema,
+  stepSeconds: z.number(),
+  /** Oldest first. */
+  points: z.array(MetricHistoryPointSchema),
+});
+export type TMetricHistory = z.infer<typeof MetricHistorySchema>;
+
 // ==========================================
 // 3. Alert Schemas
 // ==========================================
@@ -183,7 +222,9 @@ export type TUpdateWebhookBodySchema = z.infer<typeof UpdateWebhookBodySchema>;
 // ==========================================
 export const ServerResponseSchema = envelope(ServerWithRelationsSchema);
 export type TServerResponseSchema = z.infer<typeof ServerResponseSchema>;
-export const ServersListResponseSchema = listEnvelope(ServerWithRelationsSchema);
+export const ServersListResponseSchema = listEnvelope(
+  ServerWithRelationsSchema,
+);
 export type TServersListResponseSchema = z.infer<
   typeof ServersListResponseSchema
 >;
@@ -199,6 +240,10 @@ export const LatestMetricsResponseSchema = listEnvelope(MetricSchema).extend({
 });
 export type TLatestMetricsResponseSchema = z.infer<
   typeof LatestMetricsResponseSchema
+>;
+export const MetricHistoryResponseSchema = envelope(MetricHistorySchema);
+export type TMetricHistoryResponseSchema = z.infer<
+  typeof MetricHistoryResponseSchema
 >;
 export const CreateMetricResponseSchema = envelope(
   MetricSchema.extend({ alerts: z.array(AlertSchema) }),

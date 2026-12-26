@@ -33,8 +33,8 @@ Inframind collects resource metrics (CPU, memory, network, disk) from your serve
 ## Features
 
 - **Server inventory.** Track each server's name, host and status (`ONLINE`, `DEGRADED`, `OFFLINE`), grouped into projects.
-- **Metrics collection.** Record CPU, memory, network and disk usage (0–100%), then query them with pagination or fetch a server's latest readings ready for charting.
-- **Anomaly detection.** Every new reading is checked against warning and critical thresholds. Several elevated metrics at once raise a combined "AI insight" alert. A critical reading marks the server `DEGRADED`.
+- **Metrics collection.** Record CPU, memory, network and disk usage (0–100%), then query them with pagination or fetch a server's latest readings ready for charting. The Metrics page shows them live, or as averages and peaks over the last hour, 24 hours, 7 days or 30 days.
+- **Anomaly detection.** Every new reading is checked against warning and critical thresholds. Several elevated metrics at once raise a combined "AI insight" alert. An agent's alerts need a full minute over the threshold, and resolve by themselves once the metric is back to normal.
 - **Alerts.** Each alert has a severity (`INFO`, `WARNING`, `CRITICAL`) and goes through a lifecycle (`OPEN` → `ACKNOWLEDGED` → `RESOLVED`). Resolution time and the person who handled it are recorded.
 - **Dashboard summary.** Server counts by status, an open-alert breakdown, and 24-hour metric averages.
 - **Live updates.** New metrics, alerts and server changes are pushed to signed-in browsers over Socket.io.
@@ -402,6 +402,7 @@ Dates are ISO-8601 strings. Enum values are uppercase (`ONLINE`, `CRITICAL`, `RE
 | GET | `/metrics` | signed in | List; filter `serverId`, paginate |
 | GET | `/metrics/:id` | signed in | One metric |
 | GET | `/metrics/server/:serverId/latest` | signed in | Latest `limit` readings (default 24), oldest first |
+| GET | `/metrics/server/:serverId/history` | signed in | Average and peak per step over `range` (`1h`, `24h`, `7d`, `30d`), oldest first |
 | POST | `/metrics` | MEMBER | Record a reading and run anomaly detection |
 | GET | `/alerts` | signed in | List; filter `serverId`, `severity`, `status`, paginate |
 | GET | `/alerts/:id` | signed in | One alert |
@@ -449,7 +450,17 @@ Every recorded metric is checked against fixed thresholds (`src/services/anomaly
 
 - Each metric over a threshold creates one alert of that severity, typed `cpu`, `memory`, `network` or `disk`.
 - If **three or more** metrics are at warning level or above at the same time, an extra `CRITICAL` alert of type `anomaly` reports likely resource contention.
-- Any `CRITICAL` anomaly marks the server `DEGRADED`.
+
+**Readings from an agent** arrive every few seconds, so one reading isn't enough to act on (`src/services/alerting.ts`):
+
+- A metric has to stay over its threshold for **1 minute** before it raises an alert. Short spikes are ignored.
+- While an alert is unresolved, the same problem raises no second one, unless it goes from `WARNING` to `CRITICAL`.
+- After **5 minutes** back below the threshold, the alert is resolved and webhooks get a recovery message.
+- A `CRITICAL` anomaly marks the server `DEGRADED`. It goes back to `ONLINE` when the metric has recovered and no `CRITICAL` alert is left unresolved.
+- The waiting times are kept in memory, so they start again when the backend restarts.
+
+**Readings sent by a signed-in user** (`POST /api/metrics`) are one-offs: they raise alerts at once, a new `CRITICAL` one marks the server `DEGRADED`, and nothing is resolved automatically.
+
 - `getRecommendation(type, severity)` returns suggested remediation text for each case.
 
 This is rule-based for now. A learned model (for example, an Isolation Forest over each server's history) is planned to replace the fixed thresholds.
@@ -464,7 +475,7 @@ The backend sends these Socket.io events to the signed-in clients of the organis
 | `new_alert` | Alert | An alert is created, either directly or by anomaly detection |
 | `alert_updated` | Alert (with server) | An alert changes |
 | `alert_deleted` | alert id | An alert is deleted |
-| `server_updated` | Server | A server is updated or degraded |
+| `server_updated` | Server | A server is updated, or its status changes |
 | `server_deleted` | server id | A server is deleted |
 
 Browsers must connect with `withCredentials: true` so the session cookie is sent. Connections without a valid session are refused with `Authentication required`.
@@ -490,7 +501,7 @@ Without systemd, download `https://<backend>/agent.mjs` and run it with `node` a
 
 ## Webhooks
 
-When a reading raises alerts, or a server goes offline, each **active** webhook gets a `POST`. The URL decides the format:
+When a reading raises alerts, a server goes offline, or either is over, each **active** webhook gets a `POST`. The URL decides the format:
 
 | URL | Body |
 | --- | --- |
@@ -500,6 +511,7 @@ When a reading raises alerts, or a server goes offline, each **active** webhook 
 
 Settings explains where to find a Slack or Discord URL. **Send test** posts a sample alert and shows why if it isn't delivered.
 
+- When alerts end by themselves, the message says what recovered and how long it lasted. In the JSON format, `alerts` is then empty and the ended ones are listed under `resolved`.
 - A webhook whose `events` list (comma-separated) contains `all` receives every batch.
 - Other webhooks receive only batches that contain a `CRITICAL` alert.
 - `localhost`, private and link-local addresses are refused, since anyone can register and add a webhook. Host names are not resolved, so a public name pointing at a private address is not caught.
@@ -512,7 +524,7 @@ Settings explains where to find a Slack or Discord URL. **Send test** posts a sa
 yarn nx run inframind-backend:test
 ```
 
-9 suites run against a mocked Prisma client:
+10 suites run against a mocked Prisma client:
 
 - `admin.test.ts`: users, projects, subscriptions and the role rules.
 - `infrastructure.test.ts`: servers, metrics, alerts, webhooks, dashboard, access control and error mapping.
@@ -521,6 +533,7 @@ yarn nx run inframind-backend:test
 - `organizations.test.ts`: isolation between organisations; creating, switching, renaming, leaving and deleting them.
 - `webhooks.test.ts`: message formats, refused URLs, delivery and test messages.
 - `agent.test.ts` and `agent-files.test.ts`: agent keys, readings and heartbeat; the served agent and installer.
+- `alerting.test.ts`: when alerts from an agent are raised and resolved, recovery messages, and metric history.
 - `socket.test.ts`: signed-in Socket.io connections (session cookie or socket token), using a real server.
 
 Because responses are validated against the contract, a test also fails if a handler returns something the contract doesn't allow.
@@ -539,6 +552,8 @@ Because responses are validated against the contract, a test also fails if a han
 - [x] **Phase 3: frontend.** Typed ts-rest client, login and registration pages, role-aware pages and actions, user management, the session-aware socket.
 - [ ] **Phase 4: intelligence and alerting.**
   - [x] Metrics agent (`agent/inframind-agent.mjs`), per-server agent keys and server heartbeat.
+  - [x] Alerts that wait out short spikes and resolve by themselves, with recovery messages.
+  - [x] Metric history up to 30 days.
   - [ ] Learned anomaly detection, richer webhook events, billing on top of subscriptions.
 - [ ] **Phase 5: production.**
   - [x] Postgres on Neon, with Prisma migrations.
