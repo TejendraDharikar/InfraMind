@@ -3,6 +3,7 @@ import { access, commonErrorResponses } from "../common";
 import { SessionResponseSchema } from "../authentication/schema";
 import {
   CreateOrganizationBodySchema,
+  DeleteOrganizationBodySchema,
   OrganizationResponseSchema,
   UpdateOrganizationBodySchema,
 } from "./schema";
@@ -39,6 +40,24 @@ export const organizationsContract = c.router(
       responses: { 200: OrganizationResponseSchema },
       metadata: access({ minRole: "ADMIN" }),
       summary: "Rename the current organisation",
+    },
+    leaveCurrentOrganization: {
+      method: "POST",
+      path: "/organizations/current/leave",
+      body: c.noBody(),
+      responses: { 200: SessionResponseSchema },
+      metadata: access({ minRole: "VIEWER" }),
+      summary:
+        "Leave the current organisation and switch to another; its only SUPER_ADMIN can't",
+    },
+    deleteCurrentOrganization: {
+      method: "DELETE",
+      path: "/organizations/current",
+      body: DeleteOrganizationBodySchema,
+      responses: { 200: SessionResponseSchema },
+      metadata: access({ minRole: "SUPER_ADMIN" }),
+      summary:
+        "Delete the current organisation and everything in it, and switch to another",
     },
   },
   { commonResponses: commonErrorResponses },

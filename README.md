@@ -22,6 +22,7 @@ Inframind collects resource metrics (CPU, memory, network, disk) from your serve
 - [API](#api)
 - [Anomaly detection](#anomaly-detection)
 - [Real-time events](#real-time-events)
+- [Connecting a server](#connecting-a-server)
 - [Webhooks](#webhooks)
 - [Testing](#testing)
 - [Development workflow](#development-workflow)
@@ -37,7 +38,8 @@ Inframind collects resource metrics (CPU, memory, network, disk) from your serve
 - **Alerts.** Each alert has a severity (`INFO`, `WARNING`, `CRITICAL`) and goes through a lifecycle (`OPEN` → `ACKNOWLEDGED` → `RESOLVED`). Resolution time and the person who handled it are recorded.
 - **Dashboard summary.** Server counts by status, an open-alert breakdown, and 24-hour metric averages.
 - **Live updates.** New metrics, alerts and server changes are pushed to signed-in browsers over Socket.io.
-- **Webhooks.** Alert batches are forwarded to any HTTP endpoint (Slack, Discord, PagerDuty bridges and similar).
+- **Webhooks.** Alert batches go to Slack and Discord as readable messages, and to any other HTTP endpoint as JSON. A test message shows whether one works.
+- **One-command agent.** The Servers page gives a command that installs the agent on a Linux server and keeps it running.
 - **Organisations.** Each team's servers, alerts, projects, webhooks and plan are kept apart. One account can belong to several organisations, with a different role in each, and switch between them from the top bar.
 - **Accounts and roles.** Cookie-based sessions, four roles per organisation, and access rules declared next to each API route. The dashboard shows each person only the pages and actions their role allows.
 - **Member management.** Admins add people to their organisation (new accounts or existing ones by email), change their roles and remove them from the Users page.
@@ -292,7 +294,9 @@ Everything a team monitors belongs to an **organisation**: servers (and so their
 - adds an **existing account** by email (the password field is ignored and their password stays theirs), or
 - creates a **new account** with a starting password. Pass it on yourself; they then change it under **Settings → Password**.
 
-Removing someone takes them out of the organisation only; their account and other memberships stay.
+Removing someone takes them out of the organisation only; their account and other memberships stay. Their live connection closes at once.
+
+**Leaving and deleting**, both under Settings. Anyone can leave an organisation, except its only `SUPER_ADMIN`, who must first make someone else one. A `SUPER_ADMIN` can delete the organisation by typing its name; its servers, metrics, alerts, projects, webhooks and memberships go with it, permanently.
 
 **Isolation.** Every query is filtered by the current organisation. A record from another organisation answers `404`, exactly as if it didn't exist, and live events go only to the Socket.io room `org:<id>`.
 
@@ -372,6 +376,8 @@ Dates are ISO-8601 strings. Enum values are uppercase (`ONLINE`, `CRITICAL`, `RE
 | POST | `/organizations` | session | Create an organisation (you become `SUPER_ADMIN`) and switch to it |
 | POST | `/organizations/:id/switch` | session | Switch the session to an organisation you belong to |
 | PUT | `/organizations/current` | ADMIN | Rename the current organisation |
+| POST | `/organizations/current/leave` | signed in | Leave it and switch to another (`403` for its only SUPER_ADMIN) |
+| DELETE | `/organizations/current` | SUPER_ADMIN | Delete it and everything in it; needs `confirmName` |
 | GET | `/dashboard/summary` | signed in | Counts, alert breakdown, 24h averages |
 | GET | `/servers` | signed in | List; filter `status`, paginate with `limit`/`offset` |
 | GET | `/servers/:id` | signed in | One server with its 10 latest metrics and 5 latest alerts |
@@ -391,6 +397,7 @@ Dates are ISO-8601 strings. Enum values are uppercase (`ONLINE`, `CRITICAL`, `RE
 | POST | `/webhooks` | ADMIN | Create |
 | PUT | `/webhooks/:id` | ADMIN | Update |
 | PUT | `/webhooks/:id/toggle` | ADMIN | Turn on or off |
+| POST | `/webhooks/:id/test` | ADMIN | Send a sample alert now; `400` with the reason if it isn't delivered |
 | DELETE | `/webhooks/:id` | ADMIN | Delete |
 | GET | `/projects` | signed in | List, with owners |
 | GET | `/projects/:id` | signed in | One project |
@@ -447,16 +454,41 @@ The backend sends these Socket.io events to the signed-in clients of the organis
 
 Browsers must connect with `withCredentials: true` so the session cookie is sent. Connections without a valid session are refused with `Authentication required`.
 
+## Connecting a server
+
+1. On the Servers page, add the server and choose **Connect agent**. The key is shown once.
+2. Run the command it shows on that server:
+
+```bash
+curl -fsSL https://<backend>/install.sh | \
+  sudo INFRAMIND_URL=https://<backend> \
+  INFRAMIND_AGENT_KEY=imk_… sh
+```
+
+The installer (`agent/install.sh`) needs Linux with systemd, and Node.js 18.15+ installed system-wide. It sends a test reading first and installs nothing if that fails. The service is `inframind-agent`: read its log with `journalctl -u inframind-agent -f`. To replace a key, run the new command. To remove the agent:
+
+```bash
+curl -fsSL https://<backend>/install.sh | sudo sh -s uninstall
+```
+
+Without systemd, download `https://<backend>/agent.mjs` and run it with `node` and the same two variables. The backend serves both files from `agent/`. The agent stops, and the service doesn't retry, when its key is revoked or replaced.
+
 ## Webhooks
 
-When a reading raises alerts, each **active** webhook gets a `POST` with this body:
+When a reading raises alerts, or a server goes offline, each **active** webhook gets a `POST`. The URL decides the format:
 
-```json
-{ "server": "web-prod-01", "alerts": [ { "type": "cpu", "severity": "CRITICAL", "message": "…" } ] }
-```
+| URL | Body |
+| --- | --- |
+| `https://hooks.slack.com/…` | Slack's `{ "text": "…" }`: one line per alert and a link to the dashboard |
+| `https://discord.com/api/webhooks/…` | The same text as Discord's `{ "content": "…" }` |
+| Anything else | `{ "server": "web-prod-01", "alerts": [ { "type": "cpu", "severity": "CRITICAL", "message": "…" } ], "text": "…" }` |
+
+Settings explains where to find a Slack or Discord URL. **Send test** posts a sample alert and shows why if it isn't delivered.
 
 - A webhook whose `events` list (comma-separated) contains `all` receives every batch.
 - Other webhooks receive only batches that contain a `CRITICAL` alert.
+- `localhost`, private and link-local addresses are refused, since anyone can register and add a webhook. Host names are not resolved, so a public name pointing at a private address is not caught.
+- An endpoint has 5 seconds to answer; redirects are not followed.
 - Delivery is fire-and-forget: failures are logged and never slow down or fail the metric request.
 
 ## Testing
@@ -465,12 +497,15 @@ When a reading raises alerts, each **active** webhook gets a `POST` with this bo
 yarn nx run inframind-backend:test
 ```
 
-Five suites (72 tests) run against an in-memory Prisma mock:
+9 suites run against a mocked Prisma client:
 
 - `admin.test.ts`: users, projects, subscriptions and the role rules.
 - `infrastructure.test.ts`: servers, metrics, alerts, webhooks, dashboard, access control and error mapping.
 - `auth.test.ts`: register, login, `/me`, logout and cookie flags.
 - `rate-limit.test.ts`: login throttling.
+- `organizations.test.ts`: isolation between organisations; creating, switching, renaming, leaving and deleting them.
+- `webhooks.test.ts`: message formats, refused URLs, delivery and test messages.
+- `agent.test.ts` and `agent-files.test.ts`: agent keys, readings and heartbeat; the served agent and installer.
 - `socket.test.ts`: signed-in Socket.io connections (session cookie or socket token), using a real server.
 
 Because responses are validated against the contract, a test also fails if a handler returns something the contract doesn't allow.

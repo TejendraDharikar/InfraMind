@@ -27,4 +27,13 @@ export type TUpdateOrganizationBodySchema = z.infer<
   typeof UpdateOrganizationBodySchema
 >;
 
+export const DeleteOrganizationBodySchema = z.object({
+  /** The organisation's exact name, typed out to confirm. */
+  confirmName: z.string(),
+});
+
+export type TDeleteOrganizationBodySchema = z.infer<
+  typeof DeleteOrganizationBodySchema
+>;
+
 export const OrganizationResponseSchema = envelope(OrganizationSchema);

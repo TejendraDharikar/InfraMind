@@ -21,6 +21,7 @@ services:
     buildFilter:
       paths:
         - apps/inframind-backend/**
+        - agent/**
         - libs/contract/**
         - package.json
         - yarn.lock

@@ -227,3 +227,76 @@ describe("renaming the current organisation", () => {
       .expect(403);
   });
 });
+
+describe("leaving the current organisation", () => {
+  // A new client each time: leaving changes the session cookie.
+  const leave = (user: { id: string }) =>
+    clientFor(app, user).post("/api/organizations/current/leave");
+
+  it("ends the membership and moves the session to another organisation", async () => {
+    prismaMock.membership.count.mockResolvedValue(1); // another owner remains
+    prismaMock.membership.findFirst.mockResolvedValue(memberInOther);
+    prismaMock.membership.findMany.mockResolvedValue([memberInOther]);
+
+    const res = await leave(accounts.member).expect(200);
+
+    expect(prismaMock.membership.deleteMany).toHaveBeenCalledWith({
+      where: { organizationId: ORG.id, userId: accounts.member.id },
+    });
+    expect(res.body.data.organization.id).toBe(OTHER.id);
+    expect(cookieOrganization(res.headers)).toBe(OTHER.id);
+  });
+
+  it("refuses the only super admin", async () => {
+    prismaMock.membership.count.mockImplementation(async ({ where }) =>
+      typeof where.userId === "string" ? 1 : 0,
+    );
+    const res = await leave(accounts.superAdmin).expect(403);
+    expect(res.body.error).toMatch(/only super admin/);
+    expect(prismaMock.membership.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it("leaves someone with no other organisation without one", async () => {
+    prismaMock.membership.count.mockResolvedValue(1);
+    prismaMock.membership.findFirst.mockResolvedValue(null);
+    prismaMock.membership.findMany.mockResolvedValue([]);
+    const res = await leave(accounts.member).expect(200);
+    expect(res.body.data).toMatchObject({ role: null, organization: null });
+  });
+});
+
+describe("deleting the current organisation", () => {
+  let asSuper: ReturnType<typeof clientFor>;
+  beforeEach(() => {
+    asSuper = clientFor(app, accounts.superAdmin);
+  });
+
+  it("deletes it once its name is typed out", async () => {
+    prismaMock.membership.findFirst.mockResolvedValue(null);
+    prismaMock.membership.findMany.mockResolvedValue([]);
+    const res = await asSuper
+      .delete("/api/organizations/current")
+      .send({ confirmName: ORG.name })
+      .expect(200);
+    expect(prismaMock.organization.delete).toHaveBeenCalledWith({
+      where: { id: ORG.id },
+    });
+    expect(res.body.data.organization).toBeNull();
+  });
+
+  it("refuses a wrong name", async () => {
+    await asSuper
+      .delete("/api/organizations/current")
+      .send({ confirmName: "acme" })
+      .expect(400);
+    expect(prismaMock.organization.delete).not.toHaveBeenCalled();
+  });
+
+  it("is for super admins", async () => {
+    await asAdmin
+      .delete("/api/organizations/current")
+      .send({ confirmName: ORG.name })
+      .expect(403);
+    expect(prismaMock.organization.delete).not.toHaveBeenCalled();
+  });
+});
