@@ -1,0 +1,1 @@
+Inframind: server monitoring and alerts for small teams
