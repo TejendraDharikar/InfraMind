@@ -32,9 +32,12 @@ export const env = {
   jwtSecret: requireSecret("JWT_SECRET"),
   sessionTtlSeconds:
     Number(process.env.SESSION_TTL_SECONDS) || 7 * 24 * 60 * 60,
-  /** A server whose agent is silent this long is marked OFFLINE. */
+  /**
+   * A server whose agent is silent this long is marked OFFLINE. Agents report
+   * every 60 seconds by default, so one lost reading doesn't count as silence.
+   */
   agentOfflineAfterSeconds:
-    Number(process.env.AGENT_OFFLINE_AFTER_SECONDS) || 120,
+    Number(process.env.AGENT_OFFLINE_AFTER_SECONDS) || 180,
   /** Readings older than this are deleted for good. 0 keeps them forever. */
   metricRetentionDays: retentionDays(process.env.METRIC_RETENTION_DAYS),
 };

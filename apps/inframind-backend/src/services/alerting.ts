@@ -5,10 +5,15 @@ import { serialize } from "../controllers/helpers";
 import type { AnomalyAlert } from "./anomaly";
 import { dispatchRecoveryWebhooks } from "./webhooks";
 
+/**
+ * Readings a minute apart never arrive exactly a minute apart. Without some
+ * slack, one that is a moment early would cost a whole extra minute.
+ */
+const SLACK_MS = 5 * 1000;
 /** A metric must stay over its threshold this long before it raises an alert. */
-export const RAISE_AFTER_MS = 60 * 1000;
+export const RAISE_AFTER_MS = 60 * 1000 - SLACK_MS;
 /** And stay below it this long before its alerts are resolved. */
-export const RESOLVE_AFTER_MS = 5 * 60 * 1000;
+export const RESOLVE_AFTER_MS = 5 * 60 * 1000 - SLACK_MS;
 
 /** The alert types raised from readings (see anomaly.ts). */
 const METRIC_TYPES = ["cpu", "memory", "network", "disk", "anomaly"];
