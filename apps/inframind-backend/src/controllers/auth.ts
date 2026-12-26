@@ -2,6 +2,8 @@ import type { AppRouteImplementation } from "@ts-rest/express";
 import type { authenticationContract } from "@inframind/contract";
 import prisma from "../db";
 import { currentMember, currentUser, findMembership } from "../middleware/auth";
+import { deleteAccount as removeAccount } from "../services/account";
+import { forgetAgentServers } from "../services/agent-servers";
 import {
   endSession,
   signSocketToken,
@@ -16,7 +18,7 @@ import {
 import { redeemResetLink } from "../services/password-reset";
 import { defaultOrganizationName, sessionBody } from "../services/session";
 import { disconnectUser } from "../socket";
-import { created, ok } from "./helpers";
+import { created, forbidden, ok } from "./helpers";
 
 type C = typeof authenticationContract;
 
@@ -100,6 +102,17 @@ export const logout: AppRouteImplementation<C["logout"]> = async ({ res }) => {
 export const me: AppRouteImplementation<C["me"]> = async ({ req }) =>
   ok(await sessionBody(currentUser(req), req.membership ?? null));
 
+/** Checks a password against the signed-in user's own. */
+const isOwnPassword = async (id: string, password: string) => {
+  const user = await prisma.user.findUnique({
+    where: { id },
+    omit: { passwordHash: false },
+  });
+  if (user?.passwordHash) return verifyPassword(password, user.passwordHash);
+  await burnPasswordCheck(password); // same timing either way
+  return false;
+};
+
 /**
  * Changes the signed-in user's own password. The current password is required,
  * so a session left open on someone else's computer can't be used to lock the
@@ -113,16 +126,7 @@ export const changePassword: AppRouteImplementation<
   C["changePassword"]
 > = async ({ req, res, body }) => {
   const { id } = currentUser(req);
-  const user = await prisma.user.findUnique({
-    where: { id },
-    omit: { passwordHash: false },
-  });
-  let matches = false;
-  if (user?.passwordHash) {
-    matches = await verifyPassword(body.currentPassword, user.passwordHash);
-  } else {
-    await burnPasswordCheck(body.currentPassword); // same timing either way
-  }
+  const matches = await isOwnPassword(id, body.currentPassword);
   if (!matches) {
     return {
       status: 400,
@@ -149,6 +153,29 @@ export const changePassword: AppRouteImplementation<
       message: "Password changed. You've been signed out everywhere else.",
     },
   };
+};
+
+/** Like a password change, a wrong password is a 400: the session is valid. */
+export const deleteAccount: AppRouteImplementation<
+  C["deleteAccount"]
+> = async ({ req, res, body }) => {
+  const { id } = currentUser(req);
+  if (!(await isOwnPassword(id, body.password))) {
+    return {
+      status: 400,
+      body: { success: false, error: "Password is incorrect" },
+    };
+  }
+  const result = await removeAccount(id);
+  if (!result.deleted) {
+    return forbidden(
+      `You're the only super admin of ${result.blockedBy}, which has other members. Make one of them a super admin first, or delete the organisation`,
+    );
+  }
+  if (result.organizationIds.length > 0) forgetAgentServers();
+  disconnectUser(id);
+  endSession(res);
+  return { status: 200, body: { success: true, message: "Account deleted" } };
 };
 
 /**

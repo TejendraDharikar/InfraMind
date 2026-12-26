@@ -2,6 +2,7 @@ import { initContract } from "@ts-rest/core";
 import { access, commonErrorResponses, MessageResponseSchema } from "../common";
 import {
   ChangePasswordBodySchema,
+  DeleteAccountBodySchema,
   LoginBodySchema,
   RegisterBodySchema,
   ResetPasswordBodySchema,
@@ -53,6 +54,15 @@ export const authenticationContract = c.router(
       metadata: access({ signedIn: true }),
       summary:
         "Change your own password (needs the current one; rate-limited like login)",
+    },
+    deleteAccount: {
+      method: "DELETE",
+      path: "/auth/account",
+      body: DeleteAccountBodySchema,
+      responses: { 200: MessageResponseSchema },
+      metadata: access({ signedIn: true }),
+      summary:
+        "Delete your own account, and organisations only you belong to (needs your password; rate-limited like login)",
     },
     resetPassword: {
       method: "POST",

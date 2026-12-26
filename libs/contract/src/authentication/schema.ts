@@ -40,6 +40,12 @@ export type TChangePasswordBodySchema = z.infer<
   typeof ChangePasswordBodySchema
 >;
 
+export const DeleteAccountBodySchema = z.object({
+  password: z.string().min(1).max(128),
+});
+
+export type TDeleteAccountBodySchema = z.infer<typeof DeleteAccountBodySchema>;
+
 export const ResetPasswordBodySchema = z.object({
   /** From the reset link, after the #. */
   token: z.string().min(1).max(200),
