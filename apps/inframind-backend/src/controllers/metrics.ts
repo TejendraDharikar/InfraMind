@@ -2,7 +2,7 @@ import type { AppRouteImplementation } from "@ts-rest/express";
 import type { inframindContract } from "@inframind/contract";
 import prisma from "../db";
 import { currentMember } from "../middleware/auth";
-import { recordMetric } from "../services/metrics";
+import { metricHistory, recordMetric } from "../services/metrics";
 import { created, list, notFound, ok } from "./helpers";
 
 type C = typeof inframindContract;
@@ -51,6 +51,17 @@ export const getLatestServerMetrics: AppRouteImplementation<
   metrics.reverse(); // oldest first, ready for charting
   const response = list(metrics);
   return { ...response, body: { ...response.body, count: metrics.length } };
+};
+
+export const getServerMetricHistory: AppRouteImplementation<
+  C["getServerMetricHistory"]
+> = async ({ req, params, query }) => {
+  const { organizationId } = currentMember(req);
+  const server = await prisma.server.count({
+    where: { id: params.serverId, organizationId },
+  });
+  if (server === 0) return notFound("Server");
+  return ok(await metricHistory(params.serverId, query.range));
 };
 
 /** Records a metric sent by a signed-in user (agents use /agent/metrics). */

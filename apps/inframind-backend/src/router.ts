@@ -51,6 +51,7 @@ const inframindRouter = s.router(contract.inframind, {
   getMetricById: metrics.getMetricById,
   createMetric: metrics.createMetric,
   getLatestServerMetrics: metrics.getLatestServerMetrics,
+  getServerMetricHistory: metrics.getServerMetricHistory,
 
   getAlerts: alerts.getAlerts,
   getAlertById: alerts.getAlertById,

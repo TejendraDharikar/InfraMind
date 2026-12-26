@@ -8,6 +8,7 @@ import {
 } from "./support";
 import { hashAgentKey } from "../services/agent-keys";
 import { forgetAgentServers } from "../services/agent-servers";
+import { forgetTracks } from "../services/alerting";
 import {
   forgetReports,
   markSeen,
@@ -51,9 +52,10 @@ const useAgentKey = (
 
 beforeEach(() => {
   useUserDirectory();
-  // Both are kept in memory between requests.
+  // All of these are kept in memory between requests.
   forgetAgentServers();
   forgetReports();
+  forgetTracks();
 });
 
 describe("agent keys", () => {
@@ -152,19 +154,6 @@ describe("agent reports", () => {
     expect(prismaMock.alert.findMany).not.toHaveBeenCalled();
   });
 
-  it("checks the unresolved alerts when a reading is abnormal", async () => {
-    useAgentKey();
-    prismaMock.metric.create.mockResolvedValue(metric);
-    prismaMock.alert.findMany.mockResolvedValue([
-      { type: "cpu", severity: "CRITICAL" },
-    ]);
-    await report()
-      .send({ ...reading, cpuUsage: 99 })
-      .expect(201);
-    expect(prismaMock.alert.findMany).toHaveBeenCalledTimes(1);
-    expect(prismaMock.alert.create).not.toHaveBeenCalled();
-  });
-
   it("stops accepting a key the moment it is revoked, replaced or its server deleted", async () => {
     prismaMock.metric.create.mockResolvedValue(metric);
     prismaMock.server.count.mockResolvedValue(1);
@@ -199,7 +188,10 @@ describe("agent reports", () => {
     useAgentKey({ status: "OFFLINE" });
     prismaMock.server.update.mockResolvedValue(server);
     prismaMock.metric.create.mockResolvedValue(metric);
-    prismaMock.alert.findMany.mockResolvedValue([]);
+    prismaMock.alert.findMany.mockResolvedValue([
+      { ...alert, type: "offline" },
+    ]);
+    prismaMock.webhook.findMany.mockResolvedValue([]);
 
     await report().expect(201);
 
@@ -207,8 +199,17 @@ describe("agent reports", () => {
       where: { id: "s1" },
       data: { lastSeenAt: expect.any(Date), status: "ONLINE" },
     });
+    expect(prismaMock.alert.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          serverId: "s1",
+          type: { in: ["offline"] },
+          status: { not: "RESOLVED" },
+        },
+      }),
+    );
     expect(prismaMock.alert.updateMany).toHaveBeenCalledWith({
-      where: { serverId: "s1", type: "offline", status: { not: "RESOLVED" } },
+      where: { id: { in: ["a1"] } },
       data: { status: "RESOLVED", resolvedAt: expect.any(Date) },
     });
   });

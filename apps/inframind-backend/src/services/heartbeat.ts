@@ -3,6 +3,7 @@ import prisma from "../db";
 import { emit } from "../socket";
 import { serialize } from "../controllers/helpers";
 import { forgetAgentServers } from "./agent-servers";
+import { resolveAlerts } from "./alerting";
 import { dispatchAlertWebhooks } from "./webhooks";
 
 /** Alert type raised when an agent stops reporting. */
@@ -68,7 +69,7 @@ export const withLastSeen = <T extends Pick<Server, "id" | "lastSeenAt">>(
  * back ONLINE and its open "offline" alerts are resolved.
  */
 export const markSeen = async (
-  server: Pick<Server, "id" | "status" | "organizationId">,
+  server: Pick<Server, "id" | "name" | "status" | "organizationId">,
   now = new Date(),
 ) => {
   const seenAt = now.getTime();
@@ -84,14 +85,7 @@ export const markSeen = async (
       data: { lastSeenAt: now, status: "ONLINE" },
     });
     forgetAgentServers();
-    await prisma.alert.updateMany({
-      where: {
-        serverId: server.id,
-        type: OFFLINE_ALERT_TYPE,
-        status: { not: "RESOLVED" },
-      },
-      data: { status: "RESOLVED", resolvedAt: now },
-    });
+    await resolveAlerts(server, [OFFLINE_ALERT_TYPE], now);
     emit(server.organizationId, "server_updated", serialize(updated));
   } else {
     // `select`, so the whole row isn't sent back.

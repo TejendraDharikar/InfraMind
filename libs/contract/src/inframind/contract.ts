@@ -11,9 +11,11 @@ import {
   CreateWebhookBodySchema,
   GetAlertsQuerySchema,
   GetLatestMetricsQuerySchema,
+  GetMetricHistoryQuerySchema,
   GetMetricsQuerySchema,
   GetServersQuerySchema,
   LatestMetricsResponseSchema,
+  MetricHistoryResponseSchema,
   MetricResponseSchema,
   MetricsListResponseSchema,
   ServerResponseSchema,
@@ -115,6 +117,13 @@ export const inframindContract = c.router(
       query: GetLatestMetricsQuerySchema,
       responses: { 200: LatestMetricsResponseSchema },
       summary: "Latest metrics for a server, oldest first",
+    },
+    getServerMetricHistory: {
+      method: "GET",
+      path: "/metrics/server/:serverId/history",
+      query: GetMetricHistoryQuerySchema,
+      responses: { 200: MetricHistoryResponseSchema },
+      summary: "Average and peak usage of a server over time, oldest first",
     },
 
     // ==========================================

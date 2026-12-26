@@ -9,6 +9,8 @@ import {
   type TDashboardSummarySchema,
   type TGetAlertsQuerySchema,
   type TLoginBodySchema,
+  type TMetricHistory,
+  type TMetricHistoryRange,
   type TMetricSchema,
   type TRegisterBodySchema,
   type TServerWithRelationsSchema,
@@ -23,6 +25,8 @@ import {
 // Types come straight from the shared contract, so they always match the API.
 export type Server = TServerWithRelationsSchema;
 export type Metric = TMetricSchema;
+export type MetricHistory = TMetricHistory;
+export type MetricHistoryRange = TMetricHistoryRange;
 export type Alert = TAlertSchema;
 export type DashboardSummary = TDashboardSummarySchema;
 export type Webhook = TWebhookSchema;
@@ -172,6 +176,13 @@ export const api = {
       client.inframind.getLatestServerMetrics({
         params: { serverId },
         query: { limit },
+      }),
+    ).then(data),
+  getMetricHistory: (serverId: string, range: MetricHistoryRange) =>
+    unwrap(
+      client.inframind.getServerMetricHistory({
+        params: { serverId },
+        query: { range },
       }),
     ).then(data),
 
