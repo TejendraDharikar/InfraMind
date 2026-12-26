@@ -7,6 +7,7 @@ import {
 import prisma from "../db";
 import { emit } from "../socket";
 import { serialize } from "../controllers/helpers";
+import { alertLimitsOf } from "./alert-limits";
 import { forgetAgentServers } from "./agent-servers";
 import { resolveAlerts, settle, trackReading } from "./alerting";
 import { analyzeMetrics, type AnomalyAlert } from "./anomaly";
@@ -110,7 +111,16 @@ export const metricHistory = async (
   };
 };
 
-type MetricServer = Pick<Server, "id" | "name" | "status" | "organizationId">;
+type MetricServer = Pick<
+  Server,
+  "id" | "name" | "status" | "organizationId" | "alertLimits"
+>;
+
+const anomaliesIn = (server: MetricServer, readings: Readings) =>
+  analyzeMetrics(
+    { ...readings, serverName: server.name },
+    alertLimitsOf(server.alertLimits),
+  );
 
 const saveReading = (server: MetricServer, readings: Readings) =>
   prisma.metric.create({ data: { ...readings, serverId: server.id } });
@@ -168,10 +178,7 @@ export const recordMetric = async (
   readings: Readings,
 ) => {
   const metric = await saveReading(server, readings);
-  const alerts = await raiseAlerts(
-    server,
-    analyzeMetrics({ ...readings, serverName: server.name }),
-  );
+  const alerts = await raiseAlerts(server, anomaliesIn(server, readings));
   if (alerts.some(isCritical)) await setStatus(server, "DEGRADED");
   emit(server.organizationId, "new_metric", serialize(metric));
   return { ...metric, alerts };
@@ -191,7 +198,7 @@ export const recordAgentMetric = async (
   const metric = await saveReading(server, readings);
   const { raise, recovered } = trackReading(
     server.id,
-    analyzeMetrics({ ...readings, serverName: server.name }),
+    anomaliesIn(server, readings),
     now.getTime(),
   );
 

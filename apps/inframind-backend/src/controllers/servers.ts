@@ -1,7 +1,9 @@
 import type { AppRouteImplementation } from "@ts-rest/express";
+import { Prisma } from "@prisma/client";
 import type { inframindContract } from "@inframind/contract";
 import prisma from "../db";
 import { currentMember } from "../middleware/auth";
+import { alertLimitsOf } from "../services/alert-limits";
 import { generateAgentKey } from "../services/agent-keys";
 import { forgetAgentServers } from "../services/agent-servers";
 import { watchServer, withLastSeen } from "../services/heartbeat";
@@ -118,6 +120,40 @@ export const deleteServer: AppRouteImplementation<C["deleteServer"]> = async ({
   forgetAgentServers();
   emit(organizationId, "server_deleted", params.id);
   return ok(server);
+};
+
+const alertLimitsBody = (stored: unknown) => ({
+  limits: alertLimitsOf(stored),
+  isDefault: stored === null,
+});
+
+export const getAlertLimits: AppRouteImplementation<
+  C["getAlertLimits"]
+> = async ({ req, params }) => {
+  const { organizationId } = currentMember(req);
+  const server = await prisma.server.findFirst({
+    where: { id: params.id, organizationId },
+    select: { alertLimits: true },
+  });
+  return server ? ok(alertLimitsBody(server.alertLimits)) : notFound("Server");
+};
+
+/**
+ * Applies from the agent's next reading. An open alert that the new limits no
+ * longer call for is resolved like any other, after five normal minutes.
+ */
+export const updateAlertLimits: AppRouteImplementation<
+  C["updateAlertLimits"]
+> = async ({ req, params, body }) => {
+  const { organizationId } = currentMember(req);
+  if (!(await ownsServer(organizationId, params.id))) return notFound("Server");
+  const server = await prisma.server.update({
+    where: { id: params.id },
+    data: { alertLimits: body.limits ?? Prisma.DbNull },
+    select: { alertLimits: true },
+  });
+  forgetAgentServers();
+  return ok(alertLimitsBody(server.alertLimits));
 };
 
 /** A new key replaces the old one at once: the old agent stops being accepted. */

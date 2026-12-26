@@ -95,9 +95,6 @@ export const ROLE_LABEL: Record<Role, string> = {
   VIEWER: "Viewer",
 };
 
-/** Same thresholds as the backend's anomaly detection (CRITICAL level). */
-export const CRITICAL_AT = { cpu: 85, memory: 90, network: 95, disk: 92 };
-
 export const formatTimeAgo = (iso: string) => {
   const minutes = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
   if (minutes < 1) return "Just now";

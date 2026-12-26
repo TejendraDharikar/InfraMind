@@ -56,6 +56,51 @@ export const GetServersQuerySchema = z.object({
 
 export type TGetServersQuerySchema = z.infer<typeof GetServersQuerySchema>;
 
+const percentLimit = z
+  .number()
+  .int("Use whole percentages")
+  .min(1, "Limits go from 1 to 100%")
+  .max(100, "Limits go from 1 to 100%");
+
+/** From which usage one metric raises alerts, in percent. */
+export const MetricLimitSchema = z
+  .object({ warning: percentLimit, critical: percentLimit })
+  .refine((limit) => limit.warning < limit.critical, {
+    message: "The warning limit must be below the critical one",
+    path: ["warning"],
+  });
+export type TMetricLimit = z.infer<typeof MetricLimitSchema>;
+
+/** A server's limits. Null for a metric means it never raises an alert. */
+export const AlertLimitsSchema = z.object({
+  cpu: MetricLimitSchema.nullable(),
+  memory: MetricLimitSchema.nullable(),
+  network: MetricLimitSchema.nullable(),
+  disk: MetricLimitSchema.nullable(),
+});
+export type TAlertLimits = z.infer<typeof AlertLimitsSchema>;
+
+/** Used by every server without limits of its own. */
+export const DEFAULT_ALERT_LIMITS = {
+  cpu: { warning: 70, critical: 85 },
+  memory: { warning: 75, critical: 90 },
+  network: { warning: 80, critical: 95 },
+  disk: { warning: 80, critical: 92 },
+} as const satisfies TAlertLimits;
+
+export const ServerAlertLimitsSchema = z.object({
+  /** The limits in force. */
+  limits: AlertLimitsSchema,
+  /** True when the server has no limits of its own. */
+  isDefault: z.boolean(),
+});
+export type TServerAlertLimits = z.infer<typeof ServerAlertLimitsSchema>;
+
+/** `limits: null` goes back to the defaults. */
+export const UpdateAlertLimitsBodySchema = z.object({
+  limits: AlertLimitsSchema.nullable(),
+});
+
 // ==========================================
 // 2. Metric Schemas
 // ==========================================
@@ -227,6 +272,11 @@ export const ServersListResponseSchema = listEnvelope(
 );
 export type TServersListResponseSchema = z.infer<
   typeof ServersListResponseSchema
+>;
+
+export const AlertLimitsResponseSchema = envelope(ServerAlertLimitsSchema);
+export type TAlertLimitsResponseSchema = z.infer<
+  typeof AlertLimitsResponseSchema
 >;
 
 export const MetricResponseSchema = envelope(MetricSchema);

@@ -73,6 +73,7 @@ export const createMetric: AppRouteImplementation<C["createMetric"]> = async ({
   const { serverId, ...readings } = body;
   const server = await prisma.server.findFirst({
     where: { id: serverId, organizationId },
+    omit: { alertLimits: false },
   });
   if (!server) return notFound("Server");
   return created(await recordMetric(server, readings));

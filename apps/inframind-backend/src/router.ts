@@ -45,6 +45,8 @@ const inframindRouter = s.router(contract.inframind, {
   createServer: servers.createServer,
   updateServer: servers.updateServer,
   deleteServer: servers.deleteServer,
+  getAlertLimits: servers.getAlertLimits,
+  updateAlertLimits: servers.updateAlertLimits,
   createAgentKey: servers.createAgentKey,
   revokeAgentKey: servers.revokeAgentKey,
 

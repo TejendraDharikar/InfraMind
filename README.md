@@ -403,6 +403,8 @@ Dates are ISO-8601 strings. Enum values are uppercase (`ONLINE`, `CRITICAL`, `RE
 | POST | `/servers` | MEMBER | Create (creator recorded) |
 | PUT | `/servers/:id` | MEMBER | Update |
 | DELETE | `/servers/:id` | MEMBER | Delete, together with its metrics and alerts |
+| GET | `/servers/:id/alert-limits` | signed in | The limits at which the server raises alerts |
+| PUT | `/servers/:id/alert-limits` | MEMBER | Set the server's own limits (`limits`), or `null` for the defaults |
 | GET | `/metrics` | signed in | List; filter `serverId`, paginate |
 | GET | `/metrics/:id` | signed in | One metric |
 | GET | `/metrics/server/:serverId/latest` | signed in | Latest `limit` readings (default 24), oldest first |
@@ -444,7 +446,7 @@ Dates are ISO-8601 strings. Enum values are uppercase (`ONLINE`, `CRITICAL`, `RE
 
 ## Anomaly detection
 
-Every recorded metric is checked against fixed thresholds (`src/services/anomaly.ts`):
+Every recorded metric is checked against the server's alert limits (`src/services/anomaly.ts`). These are the defaults (`DEFAULT_ALERT_LIMITS` in the contract):
 
 | Metric | WARNING at | CRITICAL at |
 | --- | --- | --- |
@@ -453,6 +455,8 @@ Every recorded metric is checked against fixed thresholds (`src/services/anomaly
 | Network | 80% | 95% |
 | Disk | 80% | 92% |
 
+- A server can have **its own limits**: **Alert limits** on the Servers page (MEMBER and above). Useful for a database that always sits at 85% memory. A metric can also be switched off, so it never raises an alert.
+- New limits apply from the next reading. Alerts they no longer call for are resolved after the usual five minutes.
 - Each metric over a threshold creates one alert of that severity, typed `cpu`, `memory`, `network` or `disk`.
 - If **three or more** metrics are at warning level or above at the same time, an extra `CRITICAL` alert of type `anomaly` reports likely resource contention.
 
@@ -468,7 +472,7 @@ Every recorded metric is checked against fixed thresholds (`src/services/anomaly
 
 - `getRecommendation(type, severity)` returns suggested remediation text for each case.
 
-This is rule-based for now. A learned model (for example, an Isolation Forest over each server's history) is planned to replace the fixed thresholds.
+This is rule-based for now. A learned model (for example, an Isolation Forest over each server's history) is planned to set the limits by itself.
 
 ## Real-time events
 
@@ -529,7 +533,7 @@ Settings explains where to find a Slack or Discord URL. **Send test** posts a sa
 yarn nx run inframind-backend:test
 ```
 
-11 suites run against a mocked Prisma client:
+12 suites run against a mocked Prisma client:
 
 - `admin.test.ts`: users, projects, subscriptions and the role rules.
 - `infrastructure.test.ts`: servers, metrics, alerts, webhooks, dashboard, access control and error mapping.
@@ -539,6 +543,7 @@ yarn nx run inframind-backend:test
 - `organizations.test.ts`: isolation between organisations; creating, switching, renaming, leaving and deleting them.
 - `webhooks.test.ts`: message formats, refused URLs, delivery and test messages.
 - `agent.test.ts` and `agent-files.test.ts`: agent keys, readings and heartbeat; the served agent and installer.
+- `alert-limits.test.ts`: default and per-server alert limits.
 - `alerting.test.ts`: when alerts from an agent are raised and resolved, recovery messages, and metric history.
 - `socket.test.ts`: signed-in Socket.io connections (session cookie or socket token), using a real server.
 
@@ -560,6 +565,7 @@ Because responses are validated against the contract, a test also fails if a han
   - [x] Metrics agent (`agent/inframind-agent.mjs`), per-server agent keys and server heartbeat.
   - [x] Alerts that wait out short spikes and resolve by themselves, with recovery messages.
   - [x] Metric history up to 30 days.
+  - [x] Alert limits per server.
   - [ ] Learned anomaly detection, richer webhook events, billing on top of subscriptions.
 - [ ] **Phase 5: production.**
   - [x] Postgres on Neon, with Prisma migrations.

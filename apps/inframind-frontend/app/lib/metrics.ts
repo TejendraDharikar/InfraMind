@@ -1,5 +1,4 @@
-import { CRITICAL_AT } from "./status";
-import type { MetricHistory } from "./api";
+import type { AlertLimits, MetricHistory } from "./api";
 
 export type MetricKey = "cpuUsage" | "memoryUsage" | "diskUsage" | "networkUsage";
 
@@ -7,11 +6,11 @@ export type MetricKey = "cpuUsage" | "memoryUsage" | "diskUsage" | "networkUsage
  * The four measures, in the order they are shown everywhere. The colours stay
  * apart on the dark cards for colour-blind readers too; keep them in this order.
  */
-export const METRICS: { key: MetricKey; label: string; color: string; criticalAt: number }[] = [
-  { key: "cpuUsage", label: "CPU", color: "#3987e5", criticalAt: CRITICAL_AT.cpu },
-  { key: "memoryUsage", label: "Memory", color: "#199e70", criticalAt: CRITICAL_AT.memory },
-  { key: "diskUsage", label: "Disk", color: "#c98500", criticalAt: CRITICAL_AT.disk },
-  { key: "networkUsage", label: "Network", color: "#9085e9", criticalAt: CRITICAL_AT.network },
+export const METRICS: { key: MetricKey; type: keyof AlertLimits; label: string; color: string }[] = [
+  { key: "cpuUsage", type: "cpu", label: "CPU", color: "#3987e5" },
+  { key: "memoryUsage", type: "memory", label: "Memory", color: "#199e70" },
+  { key: "diskUsage", type: "disk", label: "Disk", color: "#c98500" },
+  { key: "networkUsage", type: "network", label: "Network", color: "#9085e9" },
 ];
 
 /**
