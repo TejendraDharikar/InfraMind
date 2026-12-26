@@ -1,5 +1,5 @@
 import { initContract } from "@ts-rest/core";
-import { access, commonErrorResponses } from "../common";
+import { access, commonErrorResponses, MessageResponseSchema } from "../common";
 import {
   AgentKeyResponseSchema,
   AlertResponseSchema,
@@ -190,6 +190,15 @@ export const inframindContract = c.router(
       body: c.noBody(),
       responses: { 200: WebhookResponseSchema },
       summary: "Flip a webhook between active and inactive",
+    },
+    testWebhook: {
+      method: "POST",
+      metadata: access({ minRole: "ADMIN" }),
+      path: "/webhooks/:id/test",
+      body: c.noBody(),
+      responses: { 200: MessageResponseSchema },
+      summary:
+        "Send a sample alert to a webhook now; 400 with the reason if it isn't delivered",
     },
     deleteWebhook: {
       method: "DELETE",

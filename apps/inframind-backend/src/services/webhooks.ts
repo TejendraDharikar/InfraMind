@@ -1,14 +1,160 @@
-import type { Server } from "@prisma/client";
+import { isIP } from "node:net";
+import type { Server, Webhook } from "@prisma/client";
 import prisma from "../db";
+import { env } from "../config/env";
 
 interface AlertLike {
   severity: string;
+  type?: string;
+  message: string;
 }
+
+/** Where a webhook URL points, which decides the shape of the message. */
+export type WebhookFlavor = "slack" | "discord" | "json";
+
+export const webhookFlavor = (url: string): WebhookFlavor => {
+  try {
+    const { hostname, pathname } = new URL(url);
+    if (hostname === "hooks.slack.com") return "slack";
+    if (
+      /^(?:(?:ptb|canary)\.)?discord(?:app)?\.com$/.test(hostname) &&
+      pathname.startsWith("/api/webhooks/")
+    ) {
+      return "discord";
+    }
+  } catch {
+    // An unparsable URL is refused by isDeliverableUrl; the flavor is moot.
+  }
+  return "json";
+};
+
+/**
+ * Refuses URLs that would make the backend call itself or a private network:
+ * anyone can register and add webhooks to their own organisation. Checks the
+ * URL as written (host names and IP literals); it does not resolve DNS.
+ */
+export const isDeliverableUrl = (url: string): boolean => {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return false;
+  const host = parsed.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  if (
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".internal") ||
+    host.endsWith(".local")
+  ) {
+    return false;
+  }
+  const version = isIP(host);
+  if (version === 4) {
+    const [a, b] = host.split(".").map(Number);
+    return !(
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      (a === 100 && b >= 64 && b <= 127) || // carrier-grade NAT
+      (a === 169 && b === 254) || // link-local, cloud metadata
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      a >= 224
+    );
+  }
+  if (version === 6) {
+    return !(
+      host === "::" ||
+      host === "::1" ||
+      host.startsWith("fc") ||
+      host.startsWith("fd") ||
+      host.startsWith("fe80") ||
+      host.startsWith("::ffff:")
+    );
+  }
+  return true;
+};
+
+const SEVERITY_MARK: Record<string, string> = {
+  CRITICAL: "🔴",
+  WARNING: "🟠",
+  INFO: "🔵",
+};
+
+/** The alert batch as plain text, one line per alert, with a dashboard link. */
+export const alertText = (serverName: string, alerts: AlertLike[]) => {
+  const shown = alerts.slice(0, 10);
+  const lines = shown.map(
+    (a) => `${SEVERITY_MARK[a.severity] ?? "•"} ${a.severity}: ${a.message}`,
+  );
+  if (alerts.length > shown.length) {
+    lines.push(`…and ${alerts.length - shown.length} more`);
+  }
+  const heading = `Inframind: ${alerts.length} new alert${alerts.length === 1 ? "" : "s"} on ${serverName}`;
+  return [heading, ...lines, `${env.frontendOrigin}/alerts`].join("\n");
+};
+
+/** The request body each kind of endpoint expects. */
+export const webhookBody = (
+  url: string,
+  serverName: string,
+  alerts: AlertLike[],
+): unknown => {
+  const text = alertText(serverName, alerts);
+  switch (webhookFlavor(url)) {
+    case "slack":
+      return { text };
+    case "discord":
+      // Discord caps message content at 2000 characters.
+      return { username: "Inframind", content: text.slice(0, 2000) };
+    default:
+      return { server: serverName, alerts, text };
+  }
+};
+
+export type DeliveryResult =
+  | { ok: true; status: number }
+  | { ok: false; error: string };
+
+const DELIVERY_TIMEOUT_MS = 5000;
+
+/** Posts one message to one webhook. Never throws. */
+export const deliver = async (
+  webhook: Pick<Webhook, "url">,
+  body: unknown,
+): Promise<DeliveryResult> => {
+  if (!isDeliverableUrl(webhook.url)) {
+    return { ok: false, error: "This URL can't receive webhooks" };
+  }
+  try {
+    const res = await fetch(webhook.url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      redirect: "manual",
+      signal: AbortSignal.timeout(DELIVERY_TIMEOUT_MS),
+    });
+    return res.ok
+      ? { ok: true, status: res.status }
+      : { ok: false, error: `The endpoint answered ${res.status}` };
+  } catch (e) {
+    const timedOut = e instanceof Error && e.name === "TimeoutError";
+    return {
+      ok: false,
+      error: timedOut
+        ? "The endpoint didn't answer within 5 seconds"
+        : "The endpoint couldn't be reached",
+    };
+  }
+};
 
 /**
  * Notify the server's organisation's active webhooks about newly raised
- * alerts. Webhooks subscribed to
- * "all" receive every batch; the rest only batches containing a CRITICAL alert.
+ * alerts. Webhooks subscribed to "all" receive every batch; the rest only
+ * batches containing a CRITICAL alert. Slack and Discord URLs get a message in
+ * their own format; any other URL gets JSON with the alerts and a `text` line.
  * Delivery is fire-and-forget: failures are logged, never thrown.
  */
 export const dispatchAlertWebhooks = async (
@@ -26,12 +172,26 @@ export const dispatchAlertWebhooks = async (
     const events = webhook.events.split(",").map((e) => e.trim());
     if (!hasCritical && !events.includes("all")) continue;
 
-    fetch(webhook.url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ server: server.name, alerts }),
-    }).catch((e: Error) =>
-      console.error(`Webhook ${webhook.name} failed:`, e.message),
+    void deliver(webhook, webhookBody(webhook.url, server.name, alerts)).then(
+      (result) => {
+        if (!result.ok) {
+          console.error(`Webhook ${webhook.name} failed: ${result.error}`);
+        }
+      },
     );
   }
 };
+
+/** A sample alert, so people can see a webhook works before a real one fires. */
+export const sendTestMessage = (webhook: Pick<Webhook, "url">) =>
+  deliver(
+    webhook,
+    webhookBody(webhook.url, "test-server", [
+      {
+        severity: "INFO",
+        type: "test",
+        message:
+          "Test message from Inframind. If you can read this, alerts will arrive here.",
+      },
+    ]),
+  );

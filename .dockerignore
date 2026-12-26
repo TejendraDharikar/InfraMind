@@ -25,6 +25,5 @@ tmp
 **/*.md
 
 # Not part of the backend or frontend images
-agent
 seed-data
 inframind-frontend

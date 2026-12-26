@@ -62,6 +62,7 @@ const inframindRouter = s.router(contract.inframind, {
   createWebhook: webhooks.createWebhook,
   updateWebhook: webhooks.updateWebhook,
   toggleWebhook: webhooks.toggleWebhook,
+  testWebhook: webhooks.testWebhook,
   deleteWebhook: webhooks.deleteWebhook,
 });
 
@@ -69,6 +70,8 @@ const organizationsRouter = s.router(contract.organizations, {
   createOrganization: organizations.createOrganization,
   switchOrganization: organizations.switchOrganization,
   updateCurrentOrganization: organizations.updateCurrentOrganization,
+  leaveCurrentOrganization: organizations.leaveCurrentOrganization,
+  deleteCurrentOrganization: organizations.deleteCurrentOrganization,
 });
 
 const agentRouter = s.router(contract.agent, {

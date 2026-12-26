@@ -26,6 +26,9 @@ export const prismaMock = {
   metric: model(),
   alert: model(),
   webhook: model(),
+  $queryRaw: jest.fn(),
+  /** Runs a transaction callback against the mock itself (set by useUserDirectory). */
+  $transaction: jest.fn(),
 };
 
 export const buildApp = () => {
@@ -108,6 +111,7 @@ export const useUserDirectory = (...extra: Account[]) => {
         (id !== undefined && u.id === id) ||
         (email !== undefined && u.email === email),
     );
+  prismaMock.$transaction.mockImplementation(async (run) => run(prismaMock));
   prismaMock.user.findUnique.mockImplementation(
     async ({ where }: { where: { id?: string; email?: string } }) => {
       const user = find(where.id, where.email);

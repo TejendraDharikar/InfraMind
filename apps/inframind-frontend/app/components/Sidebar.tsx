@@ -29,12 +29,24 @@ const NAV_ITEMS: NavItem[] = [
   },
 ];
 
-export default function Sidebar() {
+export default function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
   const pathname = usePathname();
   const { can } = useAuth();
 
   return (
-    <div className="w-64 h-screen bg-navy-900 border-r border-white/5 flex flex-col fixed left-0 top-0">
+    <>
+    {open && (
+      <button
+        aria-label="Close menu"
+        onClick={onClose}
+        className="lg:hidden fixed inset-0 z-20 bg-black/60"
+      />
+    )}
+    <div
+      className={`w-64 h-screen bg-navy-900 border-r border-white/5 flex flex-col fixed left-0 top-0 z-30 transition-[transform,visibility] lg:visible lg:translate-x-0 ${
+        open ? "visible translate-x-0" : "invisible -translate-x-full"
+      }`}
+    >
       <div className="h-16 flex items-center px-6 border-b border-white/5">
         <span className="text-xl font-bold text-gradient tracking-wide">Inframind</span>
       </div>
@@ -46,6 +58,7 @@ export default function Sidebar() {
             <Link
               key={item.name}
               href={item.href}
+              onClick={onClose}
               target={item.external ? "_blank" : undefined}
               rel={item.external ? "noreferrer" : undefined}
               className={`flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-200 ${
@@ -61,5 +74,6 @@ export default function Sidebar() {
         })}
       </nav>
     </div>
+    </>
   );
 }

@@ -13,7 +13,7 @@ const LIVE_STATUS = {
   offline: { label: "Live updates offline", dot: "bg-slate-500", ping: false, text: "text-slate-400" },
 };
 
-export default function TopBar() {
+export default function TopBar({ onOpenNav }: { onOpenNav: () => void }) {
   const { user, logout } = useAuth();
   const router = useRouter();
   const status = LIVE_STATUS[useSocketStatus()];
@@ -35,9 +35,18 @@ export default function TopBar() {
   };
 
   return (
-    <header className="h-16 bg-navy-900/50 backdrop-blur-md border-b border-white/5 flex items-center justify-between px-8 sticky top-0 z-10">
-      <OrganizationSwitcher />
-      <div className="flex items-center gap-6">
+    <header className="h-16 bg-navy-900/50 backdrop-blur-md border-b border-white/5 flex items-center justify-between px-4 sm:px-8 sticky top-0 z-10">
+      <div className="flex items-center min-w-0">
+        <button
+          onClick={onOpenNav}
+          aria-label="Open menu"
+          className="lg:hidden p-2 text-xl leading-none text-slate-300 hover:text-white"
+        >
+          ☰
+        </button>
+        <OrganizationSwitcher />
+      </div>
+      <div className="flex items-center gap-2 sm:gap-6 shrink-0">
         <div className="flex items-center gap-2" title="Real-time connection to the backend">
           <span className="relative flex h-2.5 w-2.5">
             {status.ping && (
@@ -45,7 +54,7 @@ export default function TopBar() {
             )}
             <span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${status.dot}`} />
           </span>
-          <span className={`text-sm font-medium ${status.text}`}>{status.label}</span>
+          <span className={`text-sm font-medium sr-only sm:not-sr-only ${status.text}`}>{status.label}</span>
         </div>
 
         {user && (

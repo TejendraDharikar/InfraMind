@@ -141,6 +141,13 @@ export const api = {
       client.organizations.updateCurrentOrganization({ body: { name } }),
     ).then(data),
 
+  leaveOrganization: () =>
+    unwrap(client.organizations.leaveCurrentOrganization()).then(data),
+  deleteOrganization: (confirmName: string) =>
+    unwrap(
+      client.organizations.deleteCurrentOrganization({ body: { confirmName } }),
+    ).then(data),
+
   /** A short-lived token for the Socket.io handshake (see lib/socket.tsx). */
   socketToken: () =>
     unwrap(client.authentication.socketToken()).then(data),
@@ -182,6 +189,8 @@ export const api = {
     unwrap(
       client.inframind.toggleWebhook({ params: { id } }),
     ).then(data),
+  testWebhook: (id: string) =>
+    unwrap(client.inframind.testWebhook({ params: { id } })),
   deleteWebhook: (id: string) =>
     unwrap(client.inframind.deleteWebhook({ params: { id } })).then(data),
 

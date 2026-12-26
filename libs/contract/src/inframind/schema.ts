@@ -166,6 +166,7 @@ export type TWebhookSchema = z.infer<typeof WebhookSchema>;
 
 export const CreateWebhookBodySchema = z.object({
   name: z.string().min(1),
+  /** Slack and Discord webhook URLs get messages in their own format. */
   url: z.string().url(),
   events: z.string(),
   isActive: z.boolean().default(true),

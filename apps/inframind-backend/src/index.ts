@@ -4,6 +4,7 @@ import cors from "cors";
 import express, { Express, Request, RequestHandler, Response } from "express";
 import swaggerUi from "swagger-ui-express";
 import prisma from "./db";
+import agentFiles from "./agent-files";
 import router from "./router";
 import { initSocket } from "./socket";
 import { startOfflineMonitor } from "./services/heartbeat";
@@ -53,6 +54,9 @@ app.get("/api/health", (_req: Request, res: Response) => {
     .status(200)
     .json({ status: "healthy", timestamp: new Date().toISOString() });
 });
+
+// The agent and its installer: /agent.mjs and /install.sh
+app.use(agentFiles);
 
 // Every other /api route is defined by @inframind/contract (see router.ts)
 app.use("/api", router);

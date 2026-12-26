@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "../lib/auth";
 import { SocketProvider } from "../lib/socket";
@@ -24,6 +24,8 @@ export default function DashboardLayout({ children, minRole }: DashboardLayoutPr
   const { state, user, can, refresh } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
+  // Below the lg breakpoint the sidebar slides in over the page.
+  const [navOpen, setNavOpen] = useState(false);
 
   useEffect(() => {
     if (state.status === "signed-out") {
@@ -63,10 +65,11 @@ export default function DashboardLayout({ children, minRole }: DashboardLayoutPr
     // Keyed by organisation: a new organisation means a new live connection.
     <SocketProvider key={user.organization.id}>
       <div className="min-h-screen bg-navy-900 flex">
-        <Sidebar />
-        <div className="flex-1 ml-64 flex flex-col">
-          <TopBar />
-          <main className="flex-1 p-8 overflow-y-auto">
+        <Sidebar open={navOpen} onClose={() => setNavOpen(false)} />
+        {/* min-w-0: wide tables scroll inside their card, not off the page. */}
+        <div className="flex-1 min-w-0 lg:ml-64 flex flex-col">
+          <TopBar onOpenNav={() => setNavOpen(true)} />
+          <main className="flex-1 p-4 sm:p-8 overflow-y-auto">
             {minRole && !can(minRole) ? (
               <div className="glass-card p-12 text-center">
                 <span className="text-5xl">🔒</span>
