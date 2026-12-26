@@ -502,7 +502,7 @@ curl -fsSL https://<backend>/install.sh | \
   INFRAMIND_AGENT_KEY=imk_… sh
 ```
 
-The installer (`agent/install.sh`) needs Linux with systemd, and Node.js 18.15+ installed system-wide. It sends a test reading first and installs nothing if that fails. The service is `inframind-agent`: read its log with `journalctl -u inframind-agent -f`. To replace a key, run the new command. To remove the agent:
+The installer (`agent/install.sh`) needs Linux with systemd, and Node.js 18.15+ installed system-wide (not with nvm; Ubuntu 22.04's own package is too old). If Node.js is missing or too old, the installer says how to get it. It sends a test reading first and installs nothing if that fails. The service is `inframind-agent`: read its log with `journalctl -u inframind-agent -f`. To replace a key, run the new command. To remove the agent:
 
 ```bash
 curl -fsSL https://<backend>/install.sh | sudo sh -s uninstall

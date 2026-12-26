@@ -378,6 +378,11 @@ function NewServerForm({
   );
 }
 
+/** Works on Ubuntu 22.04 and 24.04 and Debian 12; agent/install.sh suggests the same. */
+const INSTALL_NODE =
+  "curl -fsSL https://deb.nodesource.com/setup_24.x | sudo bash -\n" +
+  "sudo apt-get install -y nodejs";
+
 /** Shows a new agent key once, with the command that installs the agent. */
 function AgentKeyPanel({ agentKey, onClose }: { agentKey: AgentKey; onClose: () => void }) {
   const [connected, setConnected] = useState(false);
@@ -412,19 +417,33 @@ function AgentKeyPanel({ agentKey, onClose }: { agentKey: AgentKey; onClose: () 
 
       <div className="space-y-2">
         <p className="text-sm text-slate-400">
-          Run this on the server. It needs Linux with systemd and{" "}
-          <a
-            href="https://nodejs.org/en/download"
-            target="_blank"
-            rel="noreferrer"
-            className="text-electric-blue hover:underline"
-          >
-            Node.js 18.15 or newer
-          </a>
-          , sends a test reading, then keeps the agent running after reboots.
+          Run this on the server. It needs Linux with systemd and Node.js 18.15 or newer, sends a
+          test reading, then keeps the agent running after reboots.
         </p>
         <CommandBlock testId="agent-command" command={install} />
       </div>
+
+      <details className="text-sm text-slate-400">
+        <summary className="cursor-pointer text-slate-300">
+          Node.js missing or too old? Install it first
+        </summary>
+        <div className="mt-2 space-y-2">
+          <p>
+            For Ubuntu and Debian. On other systems, see{" "}
+            <a
+              href="https://nodejs.org/en/download"
+              target="_blank"
+              rel="noreferrer"
+              className="text-electric-blue hover:underline"
+            >
+              nodejs.org
+            </a>
+            . Don&apos;t use nvm: it installs Node.js for one user, and the agent&apos;s service
+            can&apos;t use that.
+          </p>
+          <CommandBlock testId="node-command" command={INSTALL_NODE} />
+        </div>
+      </details>
 
       <details className="text-sm text-slate-400">
         <summary className="cursor-pointer text-slate-300">

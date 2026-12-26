@@ -20,6 +20,21 @@ fail() {
   exit 1
 }
 
+# Fails with $1 and how to get a Node.js that a service can use. One from nvm
+# is in a home folder, so neither root nor the service sees it.
+fail_node() {
+  echo "Inframind: $1" >&2
+  if command -v apt-get >/dev/null 2>&1; then
+    echo "Install it for the whole system, then run the Inframind command again:" >&2
+    echo "  curl -fsSL https://deb.nodesource.com/setup_24.x | sudo bash -" >&2
+    echo "  sudo apt-get install -y nodejs" >&2
+  else
+    echo "Install it for the whole system (not with nvm), then run the Inframind command again." >&2
+    echo "See https://nodejs.org/en/download" >&2
+  fi
+  exit 1
+}
+
 # Everything runs from main, called on the last line, so a download that is
 # cut off halfway runs nothing.
 main() {
@@ -49,12 +64,12 @@ main() {
 
   command -v curl >/dev/null 2>&1 || fail "curl is not installed."
   node=$(command -v node) ||
-    fail "Node.js 18.15 or newer is not installed for root. Get it from https://nodejs.org/en/download"
+    fail_node "Node.js 18.15 or newer is needed, and root has none."
   node=$(readlink -f "$node")
   "$node" -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 18 || (a === 18 && b >= 15) ? 0 : 1)' ||
-    fail "Node.js 18.15 or newer is needed; found $("$node" --version)."
+    fail_node "Node.js 18.15 or newer is needed; found $("$node" --version)."
   case "$node" in
-    /home/* | /root/*) fail "Node.js is in $node, which a service can't use. Install it system-wide." ;;
+    /home/* | /root/*) fail_node "Node.js is in $node, which a service can't use." ;;
   esac
 
   mkdir -p "$DIR"
