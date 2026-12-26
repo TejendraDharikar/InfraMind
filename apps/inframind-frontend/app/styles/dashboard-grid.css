@@ -55,3 +55,8 @@
 .react-grid-item:hover .react-resizable-handle::after {
   border-color: rgba(59, 130, 246, 0.8);
 }
+
+/* Set by react-grid-layout while the dashboard is locked. */
+.react-resizable-hide > .react-resizable-handle {
+  display: none;
+}
