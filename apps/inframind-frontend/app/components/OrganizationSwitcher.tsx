@@ -59,7 +59,7 @@ export default function OrganizationSwitcher() {
         <span className="h-6 w-6 rounded-md bg-electric-blue/20 text-electric-blue text-xs font-bold flex items-center justify-center">
           {current.name.charAt(0).toUpperCase()}
         </span>
-        <span className="text-sm font-medium text-slate-200 max-w-[16rem] truncate">{current.name}</span>
+        <span className="text-sm font-medium text-slate-200 max-w-[9rem] sm:max-w-[16rem] truncate">{current.name}</span>
         <span className="text-slate-500 text-xs">▾</span>
       </button>
 

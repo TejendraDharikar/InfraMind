@@ -7,7 +7,9 @@ import ServerStatusGrid from "./components/ServerStatusGrid";
 import MetricsChart from "./components/MetricsChart";
 import Alerts from "./components/Alerts";
 import DraggableDashboard from "./components/DraggableDashboard";
+import GettingStarted from "./components/GettingStarted";
 import { api, errorMessage, type Alert, type DashboardSummary, type Metric, type Server } from "./lib/api";
+import { useAuth } from "./lib/auth";
 import { useSocketEvent } from "./lib/socket";
 
 const MAX_CHART_POINTS = 24;
@@ -21,6 +23,7 @@ export default function Home() {
 }
 
 function Overview() {
+  const { can } = useAuth();
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -121,6 +124,10 @@ function Overview() {
         <div role="alert" className="mb-6 bg-red-500/10 border border-red-500/20 text-red-400 px-4 py-3 rounded-lg text-sm">
           Couldn&apos;t load the dashboard: {error}
         </div>
+      )}
+
+      {!isLoading && !error && servers.length === 0 && (
+        <GettingStarted canEdit={can("MEMBER")} />
       )}
 
       <DraggableDashboard>

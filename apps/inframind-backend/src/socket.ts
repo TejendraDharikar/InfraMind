@@ -71,6 +71,11 @@ export const disconnectUser = (userId: string) => {
   io?.in(userRoom(userId)).disconnectSockets(true);
 };
 
+/** Closes every live connection to one organisation, once it is deleted. */
+export const disconnectOrganization = (organizationId: string) => {
+  io?.in(organizationRoom(organizationId)).disconnectSockets(true);
+};
+
 /**
  * Sends an event to the members of one organisation who are connected.
  * A no-op when sockets are not running (e.g. tests).

@@ -19,6 +19,7 @@ export default function SettingsPage() {
           <WebhookSettings />
         </>
       )}
+      <LeaveOrDelete />
     </DashboardLayout>
   );
 }
@@ -166,6 +167,119 @@ function OrganizationSettings() {
   );
 }
 
+/** Leaving the current organisation (anyone) and deleting it (SUPER_ADMIN). */
+function LeaveOrDelete() {
+  const { user, can, leaveOrganization, deleteOrganization } = useAuth();
+  const name = user?.organization?.name ?? "";
+  const [typed, setTyped] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  // Both end in a full page load, so `busy` only resets on failure.
+  const run = async (action: () => Promise<void>) => {
+    setError(null);
+    setBusy(true);
+    try {
+      await action();
+    } catch (err) {
+      setError(errorMessage(err));
+      setBusy(false);
+    }
+  };
+
+  const leave = () => {
+    if (window.confirm(`Leave ${name}? You'll need an admin to add you back.`)) {
+      run(leaveOrganization);
+    }
+  };
+
+  const dangerButton =
+    "border border-red-500/30 text-red-400 hover:bg-red-500/10 px-5 py-2.5 text-sm font-medium rounded-lg transition-colors disabled:opacity-50";
+
+  return (
+    <section className="glass-card p-6 mt-8 space-y-6">
+      <div>
+        <h2 className="text-lg font-semibold text-white">Leave organisation</h2>
+        <p className="text-sm text-slate-400 mt-1 mb-4">
+          You lose access to {name}. Your account and other organisations stay.
+        </p>
+        <button onClick={leave} disabled={busy} className={dangerButton}>
+          Leave {name}
+        </button>
+      </div>
+      {can("SUPER_ADMIN") && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            run(() => deleteOrganization(typed));
+          }}
+        >
+          <h2 className="text-lg font-semibold text-white">Delete organisation</h2>
+          <p className="text-sm text-slate-400 mt-1 mb-4">
+            Permanently deletes {name} for every member, with all its servers, metrics, alerts,
+            projects and webhooks. This can&apos;t be undone.
+          </p>
+          <div className="flex flex-col sm:flex-row gap-3 sm:items-end">
+            <label className="block flex-1">
+              <span className="block text-xs font-medium text-slate-300 mb-1.5">
+                Type {name} to confirm
+              </span>
+              <input
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+                autoComplete="off"
+                className={inputClass}
+              />
+            </label>
+            <button type="submit" disabled={busy || typed.trim() !== name} className={dangerButton}>
+              Delete organisation
+            </button>
+          </div>
+        </form>
+      )}
+      <FormError message={error} />
+    </section>
+  );
+}
+
+/** Where to find a webhook URL in Slack and Discord. */
+function WebhookHelp() {
+  const guides = [
+    {
+      name: "Slack",
+      steps: [
+        "Go to api.slack.com/apps, create an app “From scratch” and pick your workspace.",
+        "Open Incoming Webhooks and turn it on.",
+        "Choose Add New Webhook, pick a channel, then copy the URL (hooks.slack.com/…).",
+      ],
+    },
+    {
+      name: "Discord",
+      steps: [
+        "Open the channel’s settings (the gear), then Integrations → Webhooks.",
+        "Choose New Webhook and name it.",
+        "Choose Copy Webhook URL (discord.com/api/webhooks/…).",
+      ],
+    },
+  ];
+  return (
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm text-slate-400">
+      {guides.map((guide) => (
+        <details key={guide.name} className="rounded-lg border border-white/10 p-3">
+          <summary className="cursor-pointer text-slate-300">
+            How to get a {guide.name} URL
+          </summary>
+          <ol className="list-decimal ml-5 mt-2 space-y-1">
+            {guide.steps.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
+        </details>
+      ))}
+    </div>
+  );
+}
+
 function WebhookSettings() {
   const [webhooks, setWebhooks] = useState<Webhook[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -177,6 +291,8 @@ function WebhookSettings() {
   const [newUrl, setNewUrl] = useState("");
   const [newEvents, setNewEvents] = useState("critical_alert");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // The result of the last "Send test", shown on that webhook's row.
+  const [test, setTest] = useState<{ id: string; ok?: boolean; message: string } | null>(null);
 
   const fetchWebhooks = async () => {
     try {
@@ -222,6 +338,16 @@ function WebhookSettings() {
     }
   };
 
+  const handleTest = async (id: string) => {
+    setTest({ id, message: "Sending…" });
+    try {
+      await api.testWebhook(id);
+      setTest({ id, ok: true, message: "Delivered. Check the channel for the test message." });
+    } catch (err) {
+      setTest({ id, ok: false, message: `Not delivered: ${errorMessage(err)}` });
+    }
+  };
+
   const handleToggle = async (id: string) => {
     try {
       const updated = await api.toggleWebhook(id);
@@ -260,6 +386,7 @@ function WebhookSettings() {
         {isAdding && (
           <form onSubmit={handleAdd} className="mb-8 p-5 bg-navy-900/50 rounded-xl border border-white/5 space-y-4">
             <h3 className="font-medium text-slate-200 mb-2">Configure New Webhook</h3>
+            <WebhookHelp />
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs text-slate-400 mb-1">Name / Identifier</label>
@@ -336,9 +463,24 @@ function WebhookSettings() {
                   <p className="text-sm text-slate-400 font-mono truncate max-w-[300px] md:max-w-md ml-5">
                     {webhook.url}
                   </p>
+                  {test?.id === webhook.id && (
+                    <p
+                      role="status"
+                      className={`text-sm mt-1 ml-5 ${test.ok === undefined ? "text-slate-400" : test.ok ? "text-emerald-400" : "text-red-400"}`}
+                    >
+                      {test.message}
+                    </p>
+                  )}
                 </div>
                 
                 <div className="flex items-center gap-3 ml-5 md:ml-0">
+                  <button
+                    onClick={() => handleTest(webhook.id)}
+                    disabled={test?.id === webhook.id && test.ok === undefined}
+                    className="text-sm font-medium px-3 py-1.5 rounded-lg border border-electric-blue/30 text-electric-blue hover:bg-electric-blue/10 transition-colors disabled:opacity-50"
+                  >
+                    Send test
+                  </button>
                   <button 
                     onClick={() => handleToggle(webhook.id)}
                     className={`text-sm font-medium px-3 py-1.5 rounded-lg border transition-colors ${webhook.isActive ? 'border-amber-500/30 text-amber-400 hover:bg-amber-500/10' : 'border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/10'}`}

@@ -4,6 +4,7 @@ import { ROLE_RANK, type usersContract } from "@inframind/contract";
 import prisma from "../db";
 import { currentMember, type SessionUser } from "../middleware/auth";
 import { hashPassword } from "../services/password";
+import { disconnectUser } from "../socket";
 import { created, forbidden, list, notFound, ok } from "./helpers";
 
 type C = typeof usersContract;
@@ -172,5 +173,8 @@ export const deleteUser: AppRouteImplementation<C["deleteUser"]> = async ({
   }
 
   await prisma.membership.delete({ where: { id: target.id } });
+  // Stops this organisation's live events reaching them; they reconnect to
+  // whichever organisation they still belong to.
+  disconnectUser(target.userId);
   return ok(asMember(target));
 };

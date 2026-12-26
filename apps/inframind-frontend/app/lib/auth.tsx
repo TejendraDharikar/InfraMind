@@ -33,6 +33,10 @@ interface AuthContextValue {
   switchOrganization: (id: string) => Promise<void>;
   /** Creates an organisation the user owns, then reloads into it. */
   createOrganization: (name: string) => Promise<void>;
+  /** Leaves the current organisation, then reloads into another one. */
+  leaveOrganization: () => Promise<void>;
+  /** Deletes the current organisation, then reloads into another one. */
+  deleteOrganization: (confirmName: string) => Promise<void>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
 }
@@ -89,6 +93,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       },
       createOrganization: async (name) => {
         await api.createOrganization(name);
+        window.location.assign("/");
+      },
+      leaveOrganization: async () => {
+        await api.leaveOrganization();
+        window.location.assign("/");
+      },
+      deleteOrganization: async (confirmName) => {
+        await api.deleteOrganization(confirmName);
         window.location.assign("/");
       },
       logout: async () => {

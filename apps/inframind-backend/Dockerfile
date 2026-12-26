@@ -48,6 +48,8 @@ COPY --from=build /app/libs/contract/dist libs/contract/dist
 COPY --from=build /app/apps/inframind-backend/package.json apps/inframind-backend/package.json
 COPY --from=build /app/apps/inframind-backend/dist apps/inframind-backend/dist
 COPY --from=build /app/apps/inframind-backend/prisma apps/inframind-backend/prisma
+# Served at /agent.mjs and /install.sh (see src/agent-files.ts)
+COPY agent agent
 
 USER node
 WORKDIR /app/apps/inframind-backend

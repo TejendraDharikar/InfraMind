@@ -163,9 +163,14 @@ async function main() {
   );
 
   // Create demo alerts
-  const dbServer = servers.find((s) => s.name.includes("db"))!;
-  const webServer = servers.find((s) => s.name.includes("web"))!;
-  const apiServer = servers.find((s) => s.name.includes("api"))!;
+  const serverNamed = (part: string) => {
+    const server = servers.find((s) => s.name.includes(part));
+    if (!server) throw new Error(`The demo data has no "${part}" server`);
+    return server;
+  };
+  const dbServer = serverNamed("db");
+  const webServer = serverNamed("web");
+  const apiServer = serverNamed("api");
 
   const alerts = await Promise.all([
     prisma.alert.create({

@@ -6,8 +6,11 @@
  *   INFRAMIND_AGENT_KEY=imk_…  INFRAMIND_URL=http://localhost:5000 \
  *     node agent/inframind-agent.mjs
  *
+ * A backend also serves this file at /agent.mjs, and at /install.sh a script
+ * that installs it as a systemd service.
+ *
  * Flags:
- *   --once     send one reading and exit
+ *   --once     send one reading and exit (status 1 if it wasn't accepted)
  *   --dry-run  print readings instead of sending them (no key needed)
  *
  * Environment:
@@ -159,7 +162,7 @@ const send = async (reading) => {
   const body = await res.json().catch(() => ({}));
   if (res.status === 401) {
     console.error('The backend rejected the agent key: it was revoked or replaced. Stopping.');
-    process.exit(1);
+    process.exit(78); // EX_CONFIG: tells the systemd service not to retry
   }
   if (!res.ok) throw new Error(`HTTP ${res.status}: ${body.error ?? res.statusText}`);
   return body.data;
@@ -184,6 +187,7 @@ const tick = async (before, after) => {
   } catch (err) {
     // Keep going: the server will be marked OFFLINE if this lasts.
     console.error(`${stamp}  send failed: ${err.message}`);
+    if (once) process.exitCode = 1;
   }
 };
 
