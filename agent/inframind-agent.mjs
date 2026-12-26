@@ -16,7 +16,7 @@
  * Environment:
  *   INFRAMIND_AGENT_KEY  the server's agent key (Servers page → Connect agent)
  *   INFRAMIND_URL        backend URL                      default http://localhost:5000
- *   INFRAMIND_INTERVAL   seconds between readings         default 15
+ *   INFRAMIND_INTERVAL   seconds between readings         default 60
  *   INFRAMIND_DISK_PATH  filesystem to measure            default /
  *   INFRAMIND_NET_MBPS   link capacity for network usage  default: detected, else 1000
  *
@@ -33,7 +33,7 @@ const dryRun = args.has('--dry-run');
 const config = {
   key: process.env.INFRAMIND_AGENT_KEY ?? '',
   url: (process.env.INFRAMIND_URL ?? 'http://localhost:5000').replace(/\/+$/, ''),
-  intervalSeconds: Math.max(1, Number(process.env.INFRAMIND_INTERVAL) || 15),
+  intervalSeconds: Math.max(1, Number(process.env.INFRAMIND_INTERVAL) || 60),
   diskPath: process.env.INFRAMIND_DISK_PATH ?? '/',
   netMbps: Number(process.env.INFRAMIND_NET_MBPS) || null,
 };

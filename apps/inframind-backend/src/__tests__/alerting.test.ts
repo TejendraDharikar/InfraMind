@@ -99,6 +99,24 @@ describe("alerts from agent readings", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("counts readings a minute apart, even when one is a little early", async () => {
+    const at = (seconds: number, reading: typeof normal) =>
+      recordAgentMetric(
+        server as never,
+        reading,
+        new Date(T0 + seconds * 1000),
+      );
+    await at(0, hot);
+    expect(alerts).toEqual([]);
+    await at(59.2, hot);
+    expect(unresolved()).toHaveLength(1);
+
+    for (const s of [120, 180, 240, 300, 360]) await at(s, normal);
+    expect(unresolved()).toHaveLength(1);
+    await at(419.2, normal);
+    expect(unresolved()).toEqual([]);
+  });
+
   it("raises a warning first, and a critical alert when it gets worse", async () => {
     await report(warm, 0, 60);
     await report(hot, 75, 120);

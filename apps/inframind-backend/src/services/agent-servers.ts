@@ -17,8 +17,8 @@ const known = new Map<string, { server: AgentServer; until: number }>();
 let generation = 0;
 
 /**
- * The server an agent key belongs to, or null. Agents report every few
- * seconds, so the answer is kept in memory instead of asking the database
+ * The server an agent key belongs to, or null. Agents report all
+ * the time, so the answer is kept in memory instead of asking the database
  * for every reading. Unknown keys are never kept.
  */
 export const findAgentServer = async (

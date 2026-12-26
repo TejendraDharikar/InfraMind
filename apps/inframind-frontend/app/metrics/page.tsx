@@ -22,7 +22,7 @@ type View = "live" | MetricHistoryRange;
 
 const VIEWS: { value: View; label: string; caption?: string }[] = [
   { value: "live", label: "Live" },
-  { value: "1h", label: "1 hour", caption: "Average per minute" },
+  { value: "1h", label: "1 hour", caption: "Average per 2 minutes" },
   { value: "24h", label: "24 hours", caption: "Average per 15 minutes" },
   { value: "7d", label: "7 days", caption: "Average per 2 hours" },
   { value: "30d", label: "30 days", caption: "Average per 8 hours" },

@@ -33,7 +33,7 @@ Inframind collects resource metrics (CPU, memory, network, disk) from your serve
 ## Features
 
 - **Server inventory.** Track each server's name, host and status (`ONLINE`, `DEGRADED`, `OFFLINE`), grouped into projects.
-- **Metrics collection.** Record CPU, memory, network and disk usage (0–100%), then query them with pagination or fetch a server's latest readings ready for charting. The Metrics page shows them live, or as averages and peaks over the last hour, 24 hours, 7 days or 30 days. Readings older than 30 days are deleted (`METRIC_RETENTION_DAYS`), except each server's newest one; alerts are kept. A server reporting every 15 seconds takes about 38 MB for 30 days.
+- **Metrics collection.** Record CPU, memory, network and disk usage (0–100%), then query them with pagination or fetch a server's latest readings ready for charting. The Metrics page shows them live, or as averages and peaks over the last hour, 24 hours, 7 days or 30 days. Readings older than 30 days are deleted (`METRIC_RETENTION_DAYS`), except each server's newest one; alerts are kept. A server reporting every 60 seconds, the default, takes about 10 MB for 30 days.
 - **Anomaly detection.** Every new reading is checked against warning and critical thresholds. Several elevated metrics at once raise a combined "AI insight" alert. An agent's alerts need a full minute over the threshold, and resolve by themselves once the metric is back to normal.
 - **Alerts.** Each alert has a severity (`INFO`, `WARNING`, `CRITICAL`) and goes through a lifecycle (`OPEN` → `ACKNOWLEDGED` → `RESOLVED`). Resolution time and the person who handled it are recorded.
 - **Dashboard summary.** Server counts by status, an open-alert breakdown, and 24-hour metric averages.
@@ -259,6 +259,7 @@ Backend variables, read from `apps/inframind-backend/.env`:
 | `FRONTEND_ORIGIN` | no | `http://localhost:3000` | Origin allowed by CORS and Socket.io |
 | `SESSION_TTL_SECONDS` | no | `604800` (7 days) | Session and cookie lifetime |
 | `AUTH_RATE_LIMIT` | no | `20` | Login, register, password-change and password-reset attempts per 15 minutes per IP |
+| `AGENT_OFFLINE_AFTER_SECONDS` | no | `180` | A server whose agent is silent this long is marked `OFFLINE`. Keep it well above the agents' `INFRAMIND_INTERVAL` |
 | `METRIC_RETENTION_DAYS` | no | `30` | Older readings are **deleted for good**, once a day. `0` keeps them forever |
 | `TRUST_PROXY` | no | `loopback` | Express `trust proxy` setting, so rate limits see real client IPs |
 | `SEED_ADMIN_EMAIL` | no | `admin@inframind.local` | First SUPER_ADMIN created by `yarn db:seed` |
@@ -461,7 +462,7 @@ Every recorded metric is checked against the server's alert limits (`src/service
 - Each metric over a threshold creates one alert of that severity, typed `cpu`, `memory`, `network` or `disk`.
 - If **three or more** metrics are at warning level or above at the same time, an extra `CRITICAL` alert of type `anomaly` reports likely resource contention.
 
-**Readings from an agent** arrive every few seconds, so one reading isn't enough to act on (`src/services/alerting.ts`):
+**Readings from an agent** keep arriving, so a single high one isn't enough to act on (`src/services/alerting.ts`):
 
 - A metric has to stay over its threshold for **1 minute** before it raises an alert. Short spikes are ignored.
 - While an alert is unresolved, the same problem raises no second one, unless it goes from `WARNING` to `CRITICAL`.
@@ -508,6 +509,8 @@ curl -fsSL https://<backend>/install.sh | sudo sh -s uninstall
 ```
 
 Without systemd, download `https://<backend>/agent.mjs` and run it with `node` and the same two variables. The backend serves both files from `agent/`. The agent stops, and the service doesn't retry, when its key is revoked or replaced.
+
+The agent sends a reading every 60 seconds. To change that, add a line such as `INFRAMIND_INTERVAL=15` to `/etc/inframind-agent.env` and run `sudo systemctl restart inframind-agent`. Shorter intervals fill the database faster: every 15 seconds takes about 38 MB per server for 30 days, instead of 10 MB. Running the installer again removes the line.
 
 ## Webhooks
 

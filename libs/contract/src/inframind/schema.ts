@@ -139,9 +139,12 @@ export const GetLatestMetricsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(1000).default(24),
 });
 
-/** How far back a metric history goes, and the length of one step in it. */
+/**
+ * How far back a metric history goes, and the length of one step in it. Steps
+ * are longer than the agent's 60 seconds, so each one gets a reading.
+ */
 export const METRIC_HISTORY_RANGES = {
-  "1h": { seconds: 60 * 60, stepSeconds: 60 },
+  "1h": { seconds: 60 * 60, stepSeconds: 2 * 60 },
   "24h": { seconds: 24 * 60 * 60, stepSeconds: 15 * 60 },
   "7d": { seconds: 7 * 24 * 60 * 60, stepSeconds: 2 * 60 * 60 },
   "30d": { seconds: 30 * 24 * 60 * 60, stepSeconds: 8 * 60 * 60 },
