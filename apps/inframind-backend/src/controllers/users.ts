@@ -1,9 +1,16 @@
 import type { AppRouteImplementation } from "@ts-rest/express";
-import type { Membership, Role } from "@prisma/client";
-import { ROLE_RANK, type usersContract } from "@inframind/contract";
+import type { Membership } from "@prisma/client";
+import type { usersContract } from "@inframind/contract";
+import { env } from "../config/env";
 import prisma from "../db";
 import { currentMember, type SessionUser } from "../middleware/auth";
+import { canManage } from "../services/members";
 import { hashPassword } from "../services/password";
+import {
+  createResetLink,
+  resetRefusal,
+  type ResetRefusal,
+} from "../services/password-reset";
 import { disconnectUser } from "../socket";
 import { created, forbidden, list, notFound, ok } from "./helpers";
 
@@ -20,13 +27,6 @@ const asMember = (membership: Membership & { user: SessionUser }) => ({
   ...membership.user,
   role: membership.role,
 });
-
-/**
- * SUPER_ADMIN manages everyone; anyone else (the router already requires
- * ADMIN) only manages roles strictly below their own.
- */
-const canManage = (actorRole: Role, role: Role) =>
-  actorRole === "SUPER_ADMIN" || ROLE_RANK[role] < ROLE_RANK[actorRole];
 
 const findMember = (organizationId: string, userId: string) =>
   prisma.membership.findUnique({
@@ -177,4 +177,25 @@ export const deleteUser: AppRouteImplementation<C["deleteUser"]> = async ({
   // whichever organisation they still belong to.
   disconnectUser(target.userId);
   return ok(asMember(target));
+};
+
+const REFUSAL: Record<Exclude<ResetRefusal, "not-a-member">, string> = {
+  outranked: "You cannot reset the password of a member with this role",
+  "other-organisations":
+    "This person also belongs to another organisation, so you can't reset their password. Ask whoever runs Inframind for a link",
+};
+
+/** The admin passes the link on; the person chooses the password themselves. */
+export const createPasswordReset: AppRouteImplementation<
+  C["createPasswordReset"]
+> = async ({ req, params }) => {
+  const { user, organizationId } = currentMember(req);
+  if (params.id === user.id) {
+    return forbidden("Change your own password under Settings");
+  }
+  const author = { userId: user.id, organizationId };
+  const refusal = await resetRefusal(author, params.id);
+  if (refusal === "not-a-member") return notFound("User");
+  if (refusal) return forbidden(REFUSAL[refusal]);
+  return created(await createResetLink(params.id, author, env.frontendOrigin));
 };

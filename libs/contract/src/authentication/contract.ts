@@ -4,6 +4,7 @@ import {
   ChangePasswordBodySchema,
   LoginBodySchema,
   RegisterBodySchema,
+  ResetPasswordBodySchema,
   SessionResponseSchema,
   SocketTokenResponseSchema,
 } from "./schema";
@@ -52,6 +53,15 @@ export const authenticationContract = c.router(
       metadata: access({ signedIn: true }),
       summary:
         "Change your own password (needs the current one; rate-limited like login)",
+    },
+    resetPassword: {
+      method: "POST",
+      path: "/auth/password-reset",
+      body: ResetPasswordBodySchema,
+      responses: { 200: MessageResponseSchema },
+      metadata: access({ public: true }),
+      summary:
+        "Choose a new password with a reset link (works once; rate-limited like login)",
     },
     socketToken: {
       method: "POST",
