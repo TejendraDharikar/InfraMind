@@ -32,16 +32,19 @@ Inframind collects resource metrics (CPU, memory, network, disk) from your serve
 
 ## Features
 
-- **Server inventory.** Track each server's name, host and status (`ONLINE`, `DEGRADED`, `OFFLINE`), grouped into projects.
+- **Server inventory.** Track each server's name, host and status (`ONLINE`, `DEGRADED`, `OFFLINE`), grouped into projects: the Servers page can edit a server, filter by project, and create, rename and delete projects.
 - **Metrics collection.** Record CPU, memory, network and disk usage (0–100%), then query them with pagination or fetch a server's latest readings ready for charting. The Metrics page shows them live, or as averages and peaks over the last hour, 24 hours, 7 days or 30 days. Readings older than 30 days are deleted (`METRIC_RETENTION_DAYS`), except each server's newest one; alerts are kept. A server reporting every 60 seconds, the default, takes about 10 MB for 30 days.
 - **Anomaly detection.** Every new reading is checked against warning and critical thresholds. Several elevated metrics at once raise a combined "AI insight" alert. An agent's alerts need a full minute over the threshold, and resolve by themselves once the metric is back to normal.
 - **Alerts.** Each alert has a severity (`INFO`, `WARNING`, `CRITICAL`) and goes through a lifecycle (`OPEN` → `ACKNOWLEDGED` → `RESOLVED`). Resolution time and the person who handled it are recorded.
 - **Dashboard summary.** Server counts by status, an open-alert breakdown, and 24-hour metric averages.
 - **Live updates.** New metrics, alerts and server changes are pushed to signed-in browsers over Socket.io.
-- **Webhooks.** Alert batches go to Slack and Discord as readable messages, and to any other HTTP endpoint as JSON. A test message shows whether one works.
+- **Learned alerts.** After three days of readings, a server that uses far more than it normally does raises a warning, even below its limits.
+- **Webhooks.** Each one chooses what it is told about: critical, warning and unusual usage, offline servers, and recoveries. Messages go to Slack and Discord as readable messages, and to any other HTTP endpoint as JSON. A test message shows whether one works.
 - **One-command agent.** The Servers page gives a command that installs the agent on a Linux server and keeps it running.
 - **Organisations.** Each team's servers, alerts, projects, webhooks and plan are kept apart. One account can belong to several organisations, with a different role in each, and switch between them from the top bar.
 - **Accounts and roles.** Cookie-based sessions, four roles per organisation, and access rules declared next to each API route. The dashboard shows each person only the pages and actions their role allows.
+- **Works on phones and tablets.** Every page fits from 360 px up, and the dashboard can be installed like an app.
+- **Public home page.** Visitors who aren't signed in see what Inframind does, with the metadata search engines and link previews need.
 - **Member management.** Admins add people to their organisation (new accounts or existing ones by email), change their roles and remove them from the Users page.
 - **Customisable dashboard.** Widgets can be dragged and resized, and the layout is saved in the browser.
 - **Generated API docs.** Swagger UI is built from the same contract the server enforces, so the docs can't drift from the API.
@@ -139,10 +142,10 @@ inframind/
 │   │   ├── .env.example
 │   │   └── Dockerfile
 │   └── inframind-frontend/         Next.js dashboard
-│       ├── app/                    Pages: dashboard, servers, metrics, alerts, users, settings, login, register
+│       ├── app/                    (app)/: the pages that know who is signed in; welcome/: the public home page
 │       │   ├── components/         Widgets, charts, layout, auth form
 │       │   └── lib/                Typed API client, auth and socket providers, status styles
-│       ├── middleware.ts           Sends visitors without a session to /login
+│       ├── middleware.ts           Shows visitors without a session the home page (app/welcome) at /, and sends them to /login from other pages
 │       ├── .env.example
 │       └── Dockerfile
 ├── libs/
@@ -272,6 +275,7 @@ Frontend variables, read from `apps/inframind-frontend/.env.local` (see `.env.ex
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `BACKEND_URL` | `http://localhost:5000` | Where the Next.js server proxies `/api/*`. Read at build time |
+| `NEXT_PUBLIC_SITE_URL` | `https://inframind.tejendradharikar.com.np` | The site's own address, for canonical links, the sitemap and link previews |
 | `NEXT_PUBLIC_BACKEND_URL` | `http://localhost:5000` | Where the browser reaches the backend directly, for Socket.io and the API docs link |
 
 The browser calls the API through the `/api` proxy, so the session cookie stays on the dashboard's own origin.
@@ -314,6 +318,8 @@ Everything a team monitors belongs to an **organisation**: servers (and so their
 Removing someone takes them out of the organisation only; their account and other memberships stay. Their live connection closes at once.
 
 **Leaving and deleting**, both under Settings. Anyone can leave an organisation, except its only `SUPER_ADMIN`, who must first make someone else one. A `SUPER_ADMIN` can delete the organisation by typing its name; its servers, metrics, alerts, projects, webhooks and memberships go with it, permanently.
+
+**Deleting your account**, also under Settings, needs your password. An organisation where you are the only member goes with it. It is refused while you are the only `SUPER_ADMIN` of an organisation with other members. Projects you own pass to the organisation's longest-standing `SUPER_ADMIN`; servers and alerts stay.
 
 **Isolation.** Every query is filtered by the current organisation. A record from another organisation answers `404`, exactly as if it didn't exist, and live events go only to the Socket.io room `org:<id>`.
 
@@ -361,7 +367,7 @@ createServer: {
 },
 ```
 
-A route with no metadata requires a signed-in user with a current organisation, any role (`403` otherwise). `access({ signedIn: true })` needs only a session, for the routes that work before you're in an organisation (`/auth/me`, changing your password, creating and switching organisations). A whole router can set a default, as `users` and `subscriptions` do with `minRole: "ADMIN"`.
+A route with no metadata requires a signed-in user with a current organisation, any role (`403` otherwise). `access({ signedIn: true })` needs only a session, for the routes that work before you're in an organisation (`/auth/me`, changing your password, deleting your account, creating and switching organisations). A whole router can set a default, as `users` and `subscriptions` do with `minRole: "ADMIN"`.
 
 ## API
 
@@ -393,6 +399,7 @@ Dates are ISO-8601 strings. Enum values are uppercase (`ONLINE`, `CRITICAL`, `RE
 | POST | `/auth/logout` | public | Sign out (clears the cookie) |
 | GET | `/auth/me` | session | The current user, organisation, role and all their organisations |
 | PUT | `/auth/password` | session | Change your own password (`currentPassword`, `newPassword`) and end your other sessions; rate-limited |
+| DELETE | `/auth/account` | session | Delete your own account (`password`); `403` while others would be left without an owner; rate-limited |
 | POST | `/auth/password-reset` | public | Choose a new password with a reset link (`token`, `newPassword`); rate-limited |
 | POST | `/organizations` | session | Create an organisation (you become `SUPER_ADMIN`) and switch to it |
 | POST | `/organizations/:id/switch` | session | Switch the session to an organisation you belong to |
@@ -474,7 +481,11 @@ Every recorded metric is checked against the server's alert limits (`src/service
 
 - `getRecommendation(type, severity)` returns suggested remediation text for each case.
 
-This is rule-based for now. A learned model (for example, an Isolation Forest over each server's history) is planned to set the limits by itself.
+**Unusual usage** (`src/services/baseline.ts`) needs no limits. For each server and metric, the backend works out the level usage stayed below 99.5% of the time in the last 14 days, and again every 6 hours.
+
+- A reading 15 percentage points or more above that level is unusual. After **10 minutes** of them, one `WARNING` alert of type `unusual` says which metric it is and what is normal. It resolves like the others.
+- It starts after **3 days** of readings. Something that happens every day for longer than about 7 minutes, such as a nightly backup, counts as normal.
+- A metric over its warning limit already has an alert, and one that is switched off gets none.
 
 ## Real-time events
 
@@ -525,8 +536,9 @@ When a reading raises alerts, a server goes offline, or either is over, each **a
 Settings explains where to find a Slack or Discord URL. **Send test** posts a sample alert and shows why if it isn't delivered.
 
 - When alerts end by themselves, the message says what recovered and how long it lasted. In the JSON format, `alerts` is then empty and the ended ones are listed under `resolved`.
-- A webhook whose `events` list (comma-separated) contains `all` receives every batch.
-- Other webhooks receive only batches that contain a `CRITICAL` alert.
+- `events` says what a webhook is told about: `all`, or a comma-separated choice of `critical`, `warning`, `unusual`, `offline` and `recovered`. Other values answer `400`.
+- `recovered` reports the end of the kinds of alert that were chosen, and nothing else.
+- `critical_alert`, saved before events could be chosen, still works and means `critical,offline,recovered`.
 - `localhost`, private and link-local addresses are refused, since anyone can register and add a webhook. Host names are not resolved, so a public name pointing at a private address is not caught.
 - An endpoint has 5 seconds to answer; redirects are not followed.
 - Delivery is fire-and-forget: failures are logged and never slow down or fail the metric request.
@@ -546,7 +558,9 @@ yarn nx run inframind-backend:test
 - `rate-limit.test.ts`: login throttling.
 - `retention.test.ts`: deleting old readings.
 - `organizations.test.ts`: isolation between organisations; creating, switching, renaming, leaving and deleting them.
-- `webhooks.test.ts`: message formats, refused URLs, delivery and test messages.
+- `webhooks.test.ts`: message formats, refused URLs, chosen events, delivery and test messages.
+- `baseline.test.ts`: learning what is normal, and alerts for unusual usage.
+- `account.test.ts`: deleting your own account.
 - `agent.test.ts` and `agent-files.test.ts`: agent keys, readings and heartbeat; the served agent and installer.
 - `alert-limits.test.ts`: default and per-server alert limits.
 - `alerting.test.ts`: when alerts from an agent are raised and resolved, recovery messages, and metric history.
@@ -571,7 +585,9 @@ Because responses are validated against the contract, a test also fails if a han
   - [x] Alerts that wait out short spikes and resolve by themselves, with recovery messages.
   - [x] Metric history up to 30 days.
   - [x] Alert limits per server.
-  - [ ] Learned anomaly detection, richer webhook events, billing on top of subscriptions.
+  - [x] Alerts for usage that is unusual for a server, learned from its own readings.
+  - [x] A choice of events per webhook.
+  - [ ] Billing on top of subscriptions.
 - [ ] **Phase 5: production.**
   - [x] Postgres on Neon, with Prisma migrations.
   - [x] Deployment: backend on Render (Docker), frontend on Vercel.

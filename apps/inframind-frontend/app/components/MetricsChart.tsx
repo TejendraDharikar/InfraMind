@@ -139,7 +139,7 @@ export default function MetricsChart({
 
   if (isLoading) {
     return (
-      <div className="glass-card p-6 h-[400px] flex flex-col">
+      <div className="glass-card p-4 sm:p-6 h-[340px] sm:h-[400px] flex flex-col">
         <h3 className="text-lg font-semibold text-slate-100 mb-6 flex items-center gap-2">
           <span className="text-electric-blue">📈</span> {title}
         </h3>
@@ -149,12 +149,12 @@ export default function MetricsChart({
   }
 
   return (
-    <div className="glass-card p-6 h-[400px] flex flex-col">
-      <div className="flex justify-between items-center mb-6">
+    <div className="glass-card p-4 sm:p-6 h-[340px] sm:h-[400px] flex flex-col">
+      <div className="flex justify-between items-center gap-3 mb-4 sm:mb-6">
         <h3 className="text-lg font-semibold text-slate-100 flex items-center gap-2">
           <span className="text-electric-blue">📈</span> {title}
         </h3>
-        <span className="text-xs text-slate-500">
+        <span className="shrink-0 text-xs text-slate-500">
           {caption}
         </span>
       </div>

@@ -32,8 +32,8 @@ export const ServerSchema = z.object({
 export type TServerSchema = z.infer<typeof ServerSchema>;
 
 export const CreateServerBodySchema = z.object({
-  name: z.string().min(1),
-  hostName: z.string().min(1),
+  name: z.string().trim().min(1).max(100),
+  hostName: z.string().trim().min(1).max(255),
   status: ServerStatusSchema.default("ONLINE"),
   projectId: z.string().nullable().optional(),
 });
@@ -41,8 +41,8 @@ export const CreateServerBodySchema = z.object({
 export type TCreateServerBodySchema = z.infer<typeof CreateServerBodySchema>;
 
 export const UpdateServerBodySchema = z.object({
-  name: z.string().min(1).optional(),
-  hostName: z.string().min(1).optional(),
+  name: z.string().trim().min(1).max(100).optional(),
+  hostName: z.string().trim().min(1).max(255).optional(),
   status: ServerStatusSchema.optional(),
   projectId: z.string().nullable().optional(),
 });
@@ -251,11 +251,48 @@ export const WebhookSchema = z.object({
 
 export type TWebhookSchema = z.infer<typeof WebhookSchema>;
 
+/** What a webhook can be told about. */
+export const WEBHOOK_EVENTS = [
+  "critical",
+  "warning",
+  "unusual",
+  "offline",
+  "recovered",
+] as const;
+export type TWebhookEvent = (typeof WEBHOOK_EVENTS)[number];
+
+/**
+ * The events in a webhook's comma-separated `events`. "all" is every event.
+ * Anything else that names no event is from before events could be chosen and
+ * means critical alerts, including offline servers, and their recovery.
+ */
+export const webhookEvents = (events: string): TWebhookEvent[] => {
+  const names = events.split(",").map((name) => name.trim());
+  if (names.includes("all")) return [...WEBHOOK_EVENTS];
+  const chosen = WEBHOOK_EVENTS.filter((event) => names.includes(event));
+  return chosen.length > 0 ? chosen : ["critical", "offline", "recovered"];
+};
+
+const WebhookEventsSchema = z.string().refine(
+  (events) =>
+    events
+      .split(",")
+      .map((name) => name.trim())
+      .every(
+        (name) =>
+          name === "all" ||
+          name === "critical_alert" ||
+          (WEBHOOK_EVENTS as readonly string[]).includes(name),
+      ),
+  { message: `Use "all" or some of: ${WEBHOOK_EVENTS.join(", ")}` },
+);
+
 export const CreateWebhookBodySchema = z.object({
-  name: z.string().min(1),
+  name: z.string().trim().min(1).max(100),
   /** Slack and Discord webhook URLs get messages in their own format. */
   url: z.string().url(),
-  events: z.string(),
+  /** "all", or a comma-separated choice of WEBHOOK_EVENTS. */
+  events: WebhookEventsSchema,
   isActive: z.boolean().default(true),
 });
 

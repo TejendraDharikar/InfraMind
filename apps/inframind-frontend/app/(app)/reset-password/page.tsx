@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { AuthCard, Field, FormError, SubmitButton } from "../components/AuthForm";
-import { api, errorMessage } from "../lib/api";
+import { AuthCard, Field, FormError, SubmitButton } from "../../components/AuthForm";
+import { api, errorMessage } from "../../lib/api";
 
 /** Opened from a reset link: /reset-password#<token>. */
 export default function ResetPasswordPage() {

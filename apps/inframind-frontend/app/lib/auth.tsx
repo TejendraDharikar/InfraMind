@@ -37,6 +37,8 @@ interface AuthContextValue {
   leaveOrganization: () => Promise<void>;
   /** Deletes the current organisation, then reloads into another one. */
   deleteOrganization: (confirmName: string) => Promise<void>;
+  /** Deletes the account for good, then goes to the home page. */
+  deleteAccount: (password: string) => Promise<void>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
 }
@@ -101,6 +103,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       },
       deleteOrganization: async (confirmName) => {
         await api.deleteOrganization(confirmName);
+        window.location.assign("/");
+      },
+      deleteAccount: async (password) => {
+        await api.deleteAccount(password);
         window.location.assign("/");
       },
       logout: async () => {

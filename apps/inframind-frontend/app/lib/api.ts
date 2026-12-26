@@ -14,13 +14,16 @@ import {
   type TMetricHistoryRange,
   type TMetricSchema,
   type TPasswordResetLinkSchema,
+  type TProjectSchema,
   type TRegisterBodySchema,
   type TServerAlertLimits,
   type TServerWithRelationsSchema,
   type TSessionOrganizationSchema,
   type TSessionSchema,
   type TUpdateAlertBodySchema,
+  type TUpdateServerBodySchema,
   type TUpdateUserBodySchema,
+  type TUpdateWebhookBodySchema,
   type TUserSchema,
   type TWebhookSchema,
 } from "@inframind/contract";
@@ -34,6 +37,7 @@ export type Alert = TAlertSchema;
 export type AlertLimits = TAlertLimits;
 export type ServerAlertLimits = TServerAlertLimits;
 export type DashboardSummary = TDashboardSummarySchema;
+export type Project = TProjectSchema;
 export type Webhook = TWebhookSchema;
 /** A member of the current organisation (Users page). */
 export type User = TUserSchema;
@@ -139,6 +143,9 @@ export const api = {
         body: { currentPassword, newPassword },
       }),
     ),
+  /** Deletes the signed-in account for good. */
+  deleteAccount: (password: string) =>
+    unwrap(client.authentication.deleteAccount({ body: { password } })),
   // Organisations: creating or switching one also switches the session to it.
   createOrganization: (name: string) =>
     unwrap(client.organizations.createOrganization({ body: { name } })).then(
@@ -173,6 +180,8 @@ export const api = {
     unwrap(client.inframind.getServers({ query: { limit: 1000 } })).then(data),
   createServer: (body: TCreateServerBodySchema) =>
     unwrap(client.inframind.createServer({ body })).then(data),
+  updateServer: (id: string, body: TUpdateServerBodySchema) =>
+    unwrap(client.inframind.updateServer({ params: { id }, body })).then(data),
   deleteServer: (id: string) =>
     unwrap(client.inframind.deleteServer({ params: { id } })).then(data),
   createAgentKey: (id: string) =>
@@ -199,6 +208,17 @@ export const api = {
       }),
     ).then(data),
 
+  // Projects
+  getProjects: () => unwrap(client.projects.getProjects()).then(data),
+  createProject: (name: string) =>
+    unwrap(client.projects.createProject({ body: { name } })).then(data),
+  renameProject: (id: string, name: string) =>
+    unwrap(
+      client.projects.updateProject({ params: { id }, body: { name } }),
+    ).then(data),
+  deleteProject: (id: string) =>
+    unwrap(client.projects.deleteProject({ params: { id } })).then(data),
+
   // Alerts
   getAlerts: (query: Partial<TGetAlertsQuerySchema> = {}) =>
     unwrap(client.inframind.getAlerts({ query })).then(data),
@@ -209,6 +229,8 @@ export const api = {
   getWebhooks: () => unwrap(client.inframind.getWebhooks()).then(data),
   createWebhook: (body: TCreateWebhookBodySchema) =>
     unwrap(client.inframind.createWebhook({ body })).then(data),
+  updateWebhook: (id: string, body: TUpdateWebhookBodySchema) =>
+    unwrap(client.inframind.updateWebhook({ params: { id }, body })).then(data),
   toggleWebhook: (id: string) =>
     unwrap(
       client.inframind.toggleWebhook({ params: { id } }),

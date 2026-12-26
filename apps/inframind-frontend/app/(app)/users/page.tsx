@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { ROLE_RANK } from "@inframind/contract";
-import DashboardLayout from "../components/DashboardLayout";
-import { Field, FormError } from "../components/AuthForm";
-import { api, errorMessage, type PasswordResetLink, type Role, type User } from "../lib/api";
-import { useAuth } from "../lib/auth";
-import { formatTimeAgo, ROLE_LABEL } from "../lib/status";
+import DashboardLayout from "../../components/DashboardLayout";
+import { Field, FormError } from "../../components/AuthForm";
+import { api, errorMessage, type PasswordResetLink, type Role, type User } from "../../lib/api";
+import { useAuth } from "../../lib/auth";
+import { formatTimeAgo, ROLE_LABEL } from "../../lib/status";
 
 const ROLES: Role[] = ["VIEWER", "MEMBER", "ADMIN", "SUPER_ADMIN"];
 
@@ -114,9 +114,10 @@ function UserManagement() {
 
       {reset && <ResetLink key={reset.link.url} {...reset} onClose={() => setReset(null)} />}
 
+      {/* Below md every row is a block of its own instead of a line in a table. */}
       <div className="glass-card overflow-x-auto">
-        <table className="w-full text-left border-collapse">
-          <thead>
+        <table className="block md:table w-full text-left border-collapse">
+          <thead className="hidden md:table-header-group">
             <tr className="border-b border-white/5 bg-white/[0.02]">
               <th className="py-4 px-6 font-semibold text-slate-300 text-sm">User</th>
               <th className="py-4 px-6 font-semibold text-slate-300 text-sm">Role</th>
@@ -124,10 +125,10 @@ function UserManagement() {
               <th className="py-4 px-6" />
             </tr>
           </thead>
-          <tbody className="divide-y divide-white/5">
+          <tbody className="block md:table-row-group divide-y divide-white/5">
             {isLoading ? (
-              <tr>
-                <td colSpan={4} className="py-10 text-center text-slate-500">Loading users...</td>
+              <tr className="block md:table-row">
+                <td colSpan={4} className="block md:table-cell py-10 text-center text-slate-500">Loading users...</td>
               </tr>
             ) : (
               users.map((user) => {
@@ -135,14 +136,14 @@ function UserManagement() {
                 const editable = !isMe && canManage(user.role);
                 const busy = busyId === user.id;
                 return (
-                  <tr key={user.id} className="hover:bg-white/[0.02] transition-colors">
-                    <td className="py-4 px-6">
+                  <tr key={user.id} className="block md:table-row p-4 md:p-0 space-y-3 md:space-y-0 hover:bg-white/[0.02] transition-colors">
+                    <td className="block md:table-cell md:py-4 md:px-6 break-words">
                       <p className="font-medium text-slate-200">
                         {user.name ?? "—"} {isMe && <span className="text-xs text-electric-blue ml-1">(you)</span>}
                       </p>
                       <p className="text-sm text-slate-400">{user.email}</p>
                     </td>
-                    <td className="py-4 px-6">
+                    <td className="block md:table-cell md:py-4 md:px-6">
                       {editable ? (
                         <select
                           aria-label={`Role for ${user.email}`}
@@ -159,8 +160,8 @@ function UserManagement() {
                         <span className="text-sm text-slate-300">{ROLE_LABEL[user.role]}</span>
                       )}
                     </td>
-                    <td className="py-4 px-6 text-sm text-slate-400">{formatTimeAgo(user.createdAt)}</td>
-                    <td className="py-4 px-6 text-right whitespace-nowrap">
+                    <td className="hidden md:table-cell py-4 px-6 text-sm text-slate-400">{formatTimeAgo(user.createdAt)}</td>
+                    <td className="block md:table-cell md:py-4 md:px-6 md:text-right whitespace-nowrap">
                       {editable && (
                         <>
                           <button
