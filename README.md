@@ -33,7 +33,7 @@ Inframind collects resource metrics (CPU, memory, network, disk) from your serve
 ## Features
 
 - **Server inventory.** Track each server's name, host and status (`ONLINE`, `DEGRADED`, `OFFLINE`), grouped into projects.
-- **Metrics collection.** Record CPU, memory, network and disk usage (0–100%), then query them with pagination or fetch a server's latest readings ready for charting. The Metrics page shows them live, or as averages and peaks over the last hour, 24 hours, 7 days or 30 days.
+- **Metrics collection.** Record CPU, memory, network and disk usage (0–100%), then query them with pagination or fetch a server's latest readings ready for charting. The Metrics page shows them live, or as averages and peaks over the last hour, 24 hours, 7 days or 30 days. Readings older than 30 days are deleted (`METRIC_RETENTION_DAYS`), except each server's newest one; alerts are kept. A server reporting every 15 seconds takes about 38 MB for 30 days.
 - **Anomaly detection.** Every new reading is checked against warning and critical thresholds. Several elevated metrics at once raise a combined "AI insight" alert. An agent's alerts need a full minute over the threshold, and resolve by themselves once the metric is back to normal.
 - **Alerts.** Each alert has a severity (`INFO`, `WARNING`, `CRITICAL`) and goes through a lifecycle (`OPEN` → `ACKNOWLEDGED` → `RESOLVED`). Resolution time and the person who handled it are recorded.
 - **Dashboard summary.** Server counts by status, an open-alert breakdown, and 24-hour metric averages.
@@ -259,6 +259,7 @@ Backend variables, read from `apps/inframind-backend/.env`:
 | `FRONTEND_ORIGIN` | no | `http://localhost:3000` | Origin allowed by CORS and Socket.io |
 | `SESSION_TTL_SECONDS` | no | `604800` (7 days) | Session and cookie lifetime |
 | `AUTH_RATE_LIMIT` | no | `20` | Login, register, password-change and password-reset attempts per 15 minutes per IP |
+| `METRIC_RETENTION_DAYS` | no | `30` | Older readings are **deleted for good**, once a day. `0` keeps them forever |
 | `TRUST_PROXY` | no | `loopback` | Express `trust proxy` setting, so rate limits see real client IPs |
 | `SEED_ADMIN_EMAIL` | no | `admin@inframind.local` | First SUPER_ADMIN created by `yarn db:seed` |
 | `SEED_ADMIN_PASSWORD` | no | random, printed once | Its password |
@@ -533,13 +534,14 @@ Settings explains where to find a Slack or Discord URL. **Send test** posts a sa
 yarn nx run inframind-backend:test
 ```
 
-12 suites run against a mocked Prisma client:
+13 suites run against a mocked Prisma client:
 
 - `admin.test.ts`: users, projects, subscriptions and the role rules.
 - `infrastructure.test.ts`: servers, metrics, alerts, webhooks, dashboard, access control and error mapping.
 - `auth.test.ts`: register, login, `/me`, logout and cookie flags.
 - `password-reset.test.ts`: who may make a reset link, and when one works.
 - `rate-limit.test.ts`: login throttling.
+- `retention.test.ts`: deleting old readings.
 - `organizations.test.ts`: isolation between organisations; creating, switching, renaming, leaving and deleting them.
 - `webhooks.test.ts`: message formats, refused URLs, delivery and test messages.
 - `agent.test.ts` and `agent-files.test.ts`: agent keys, readings and heartbeat; the served agent and installer.
