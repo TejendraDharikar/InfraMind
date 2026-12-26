@@ -3,6 +3,7 @@ import type { organizationsContract } from "@inframind/contract";
 import type { Response } from "express";
 import prisma from "../db";
 import { currentMember, currentUser, findMembership } from "../middleware/auth";
+import { forgetAgentServers } from "../services/agent-servers";
 import { startSession } from "../services/auth";
 import { sessionBody } from "../services/session";
 import { disconnectOrganization, disconnectUser } from "../socket";
@@ -110,6 +111,7 @@ export const deleteCurrentOrganization: AppRouteImplementation<
     };
   }
   await prisma.organization.delete({ where: { id: organization.id } });
+  forgetAgentServers();
   disconnectOrganization(organization.id);
   return moveOn(res, user);
 };

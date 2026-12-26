@@ -3,6 +3,9 @@ import type { inframindContract } from "@inframind/contract";
 import prisma from "../db";
 import { currentMember } from "../middleware/auth";
 import { generateAgentKey } from "../services/agent-keys";
+import { forgetAgentServers } from "../services/agent-servers";
+import { watchServer, withLastSeen } from "../services/heartbeat";
+import { latestMetrics } from "../services/metrics";
 import { emit } from "../socket";
 import { created, list, notFound, ok, serialize } from "./helpers";
 
@@ -21,6 +24,12 @@ const ownsProject = async (
   (await prisma.project.count({ where: { id: projectId, organizationId } })) >
     0;
 
+/** Brings what is kept in memory about a server in line with its new row. */
+const serverChanged = (server: Parameters<typeof watchServer>[0]) => {
+  forgetAgentServers();
+  watchServer(server);
+};
+
 export const getServers: AppRouteImplementation<C["getServers"]> = async ({
   req,
   query,
@@ -33,14 +42,22 @@ export const getServers: AppRouteImplementation<C["getServers"]> = async ({
   const [servers, total] = await Promise.all([
     prisma.server.findMany({
       where,
-      include: { metrics: { orderBy: { timestamp: "desc" }, take: 1 } },
       orderBy: { name: "asc" },
       take: query.limit,
       skip: query.offset,
     }),
     prisma.server.count({ where }),
   ]);
-  return list(servers, { total, limit: query.limit, offset: query.offset });
+  const latest = await latestMetrics(servers.map((server) => server.id));
+  const withMetrics = servers.map((server) => {
+    const metric = latest.get(server.id);
+    return { ...withLastSeen(server), metrics: metric ? [metric] : [] };
+  });
+  return list(withMetrics, {
+    total,
+    limit: query.limit,
+    offset: query.offset,
+  });
 };
 
 export const getServerById: AppRouteImplementation<
@@ -54,7 +71,7 @@ export const getServerById: AppRouteImplementation<
       alerts: { orderBy: { createdAt: "desc" }, take: 5 },
     },
   });
-  return server ? ok(server) : notFound("Server");
+  return server ? ok(withLastSeen(server)) : notFound("Server");
 };
 
 export const createServer: AppRouteImplementation<C["createServer"]> = async ({
@@ -86,6 +103,7 @@ export const updateServer: AppRouteImplementation<C["updateServer"]> = async ({
     where: { id: params.id },
     data: body,
   });
+  serverChanged(server);
   emit(organizationId, "server_updated", serialize(server));
   return ok(server);
 };
@@ -97,6 +115,7 @@ export const deleteServer: AppRouteImplementation<C["deleteServer"]> = async ({
   const { organizationId } = currentMember(req);
   if (!(await ownsServer(organizationId, params.id))) return notFound("Server");
   const server = await prisma.server.delete({ where: { id: params.id } });
+  forgetAgentServers();
   emit(organizationId, "server_deleted", params.id);
   return ok(server);
 };
@@ -112,6 +131,7 @@ export const createAgentKey: AppRouteImplementation<
     where: { id: params.id },
     data: { agentKeyHash: hash, agentKeyPrefix: prefix },
   });
+  serverChanged(server);
   emit(organizationId, "server_updated", serialize(server));
   return created({ key, prefix, server });
 };
@@ -125,6 +145,7 @@ export const revokeAgentKey: AppRouteImplementation<
     where: { id: params.id },
     data: { agentKeyHash: null, agentKeyPrefix: null },
   });
+  serverChanged(server);
   emit(organizationId, "server_updated", serialize(server));
   return ok(server);
 };
