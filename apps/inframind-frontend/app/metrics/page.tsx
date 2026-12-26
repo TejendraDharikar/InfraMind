@@ -1,11 +1,13 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
+import { DEFAULT_ALERT_LIMITS } from "@inframind/contract";
 import DashboardLayout from "../components/DashboardLayout";
 import MetricsChart from "../components/MetricsChart";
 import {
   api,
   errorMessage,
+  type AlertLimits,
   type Metric,
   type MetricHistory,
   type MetricHistoryRange,
@@ -40,6 +42,7 @@ function MetricsExplorer() {
   const [servers, setServers] = useState<Server[]>([]);
   const [selectedServerId, setSelectedServerId] = useState("");
   const [metrics, setMetrics] = useState<Metric[]>([]);
+  const [limits, setLimits] = useState<AlertLimits>(DEFAULT_ALERT_LIMITS);
   const [view, setView] = useState<View>("live");
   /** The last history loaded, and which server it belongs to. */
   const [history, setHistory] = useState<(MetricHistory & { serverId: string }) | null>(null);
@@ -66,6 +69,22 @@ function MetricsExplorer() {
       .catch((err) => {
         if (!cancelled) setError(errorMessage(err));
       });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedServerId]);
+
+  // Only used to highlight high values, so the defaults will do if this fails.
+  useEffect(() => {
+    if (!selectedServerId) return;
+    let cancelled = false;
+    setLimits(DEFAULT_ALERT_LIMITS);
+    api
+      .getAlertLimits(selectedServerId)
+      .then((loaded) => {
+        if (!cancelled) setLimits(loaded.limits);
+      })
+      .catch(() => undefined);
     return () => {
       cancelled = true;
     };
@@ -215,7 +234,8 @@ function MetricsExplorer() {
                           second: "2-digit",
                         })}
                       </td>
-                      {METRICS.map(({ key, criticalAt }) => {
+                      {METRICS.map(({ key, type }) => {
+                        const criticalAt = limits[type]?.critical ?? Infinity;
                         const value = m[key] ?? 0;
                         const peak = m.peak?.[key];
                         return (

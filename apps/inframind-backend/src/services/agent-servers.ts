@@ -2,6 +2,7 @@ import type { Server } from "@prisma/client";
 import prisma from "../db";
 import { hashAgentKey } from "./agent-keys";
 
+/** The server behind an agent key, with what is needed to check its readings. */
 export type AgentServer = Omit<Server, "agentKeyHash">;
 
 /**
@@ -30,7 +31,10 @@ export const findAgentServer = async (
   known.delete(agentKeyHash);
 
   const startedAt = generation;
-  const server = await prisma.server.findUnique({ where: { agentKeyHash } });
+  const server = await prisma.server.findUnique({
+    where: { agentKeyHash },
+    omit: { alertLimits: false },
+  });
   if (server && generation === startedAt) {
     known.set(agentKeyHash, { server, until: now + TRUST_MS });
   }

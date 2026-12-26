@@ -2,6 +2,7 @@ import { initContract } from "@ts-rest/core";
 import { access, commonErrorResponses, MessageResponseSchema } from "../common";
 import {
   AgentKeyResponseSchema,
+  AlertLimitsResponseSchema,
   AlertResponseSchema,
   AlertsListResponseSchema,
   CreateAlertBodySchema,
@@ -21,6 +22,7 @@ import {
   ServerResponseSchema,
   ServersListResponseSchema,
   UpdateAlertBodySchema,
+  UpdateAlertLimitsBodySchema,
   UpdateServerBodySchema,
   UpdateWebhookBodySchema,
   WebhookResponseSchema,
@@ -69,6 +71,20 @@ export const inframindContract = c.router(
       path: "/servers/:id",
       responses: { 200: ServerResponseSchema },
       summary: "Delete a server and its metrics and alerts",
+    },
+    getAlertLimits: {
+      method: "GET",
+      path: "/servers/:id/alert-limits",
+      responses: { 200: AlertLimitsResponseSchema },
+      summary: "The usage limits at which a server raises alerts",
+    },
+    updateAlertLimits: {
+      method: "PUT",
+      metadata: access({ minRole: "MEMBER" }),
+      path: "/servers/:id/alert-limits",
+      body: UpdateAlertLimitsBodySchema,
+      responses: { 200: AlertLimitsResponseSchema },
+      summary: "Set a server's own alert limits, or go back to the defaults",
     },
     createAgentKey: {
       method: "POST",

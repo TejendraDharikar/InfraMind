@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo } from "react";
 import DashboardLayout from "../components/DashboardLayout";
+import { AlertLimitsForm } from "../components/AlertLimitsForm";
 import { Field, FormError } from "../components/AuthForm";
 import {
   api,
@@ -37,6 +38,7 @@ function ServerInventory() {
   const [isAdding, setIsAdding] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [newKey, setNewKey] = useState<AgentKey | null>(null);
+  const [limitsFor, setLimitsFor] = useState<Server | null>(null);
 
   useEffect(() => {
     api
@@ -116,6 +118,7 @@ function ServerInventory() {
       await api.deleteServer(server.id);
       setServers((prev) => prev.filter((s) => s.id !== server.id));
       if (newKey?.server.id === server.id) setNewKey(null);
+      if (limitsFor?.id === server.id) setLimitsFor(null);
     });
   };
 
@@ -191,6 +194,10 @@ function ServerInventory() {
         />
       )}
 
+      {limitsFor && (
+        <AlertLimitsForm key={limitsFor.id} server={limitsFor} onClose={() => setLimitsFor(null)} />
+      )}
+
       {newKey && <AgentKeyPanel agentKey={newKey} onClose={() => setNewKey(null)} />}
 
       <div className="glass-card overflow-hidden">
@@ -198,13 +205,13 @@ function ServerInventory() {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-white/5 bg-white/[0.02]">
-                <th className="py-4 px-6 font-semibold text-slate-300 text-sm">Server Name</th>
-                <th className="py-4 px-6 font-semibold text-slate-300 text-sm">Host</th>
-                <th className="py-4 px-6 font-semibold text-slate-300 text-sm">Status</th>
-                <th className="py-4 px-6 font-semibold text-slate-300 text-sm">Agent</th>
-                <th className="py-4 px-6 font-semibold text-slate-300 text-sm">CPU</th>
-                <th className="py-4 px-6 font-semibold text-slate-300 text-sm">Memory</th>
-                {canEdit && <th className="py-4 px-6" />}
+                <th className="py-4 px-3 font-semibold text-slate-300 text-sm">Server Name</th>
+                <th className="py-4 px-3 font-semibold text-slate-300 text-sm">Host</th>
+                <th className="py-4 px-3 font-semibold text-slate-300 text-sm">Status</th>
+                <th className="py-4 px-3 font-semibold text-slate-300 text-sm">Agent</th>
+                <th className="py-4 px-3 font-semibold text-slate-300 text-sm">CPU</th>
+                <th className="py-4 px-3 font-semibold text-slate-300 text-sm">Memory</th>
+                {canEdit && <th className="py-4 px-3" />}
               </tr>
             </thead>
             <tbody className="divide-y divide-white/5">
@@ -234,32 +241,35 @@ function ServerInventory() {
 
                   return (
                     <tr key={server.id} className="hover:bg-white/[0.02] transition-colors group">
-                      <td className="py-4 px-6">
-                        <div className="font-medium text-slate-200 group-hover:text-electric-blue transition-colors">
+                      <td className="py-4 px-3">
+                        <div className="font-medium text-slate-200 whitespace-nowrap group-hover:text-electric-blue transition-colors">
                           {server.name}
                         </div>
                       </td>
-                      <td className="py-4 px-6 text-slate-400 font-mono text-sm">{server.hostName}</td>
-                      <td className="py-4 px-6">
+                      <td className="py-4 px-3 text-slate-400 font-mono text-sm">{server.hostName}</td>
+                      <td className="py-4 px-3">
                         <div className={`inline-flex px-2.5 py-1 rounded-full text-xs font-medium border items-center gap-1.5 ${status.badge}`}>
                           <span className={`w-1.5 h-1.5 rounded-full ${status.dot}`}></span>
                           {status.label}
                         </div>
                       </td>
-                      <td className="py-4 px-6">
+                      <td className="py-4 px-3">
                         <AgentState server={server} />
                       </td>
-                      <td className="py-4 px-6 text-slate-300">
+                      <td className="py-4 px-3 text-slate-300">
                         {latest ? <UsageBar value={latest.cpuUsage} color="bg-electric-blue" /> : "—"}
                       </td>
-                      <td className="py-4 px-6 text-slate-300">
+                      <td className="py-4 px-3 text-slate-300">
                         {latest ? <UsageBar value={latest.memoryUsage} color="bg-electric-cyan" /> : "—"}
                       </td>
                       {canEdit && (
-                        <td className="py-4 px-6">
-                          <div className="flex justify-end gap-2 whitespace-nowrap">
+                        <td className="py-4 px-3">
+                          <div className="flex min-w-60 flex-wrap justify-end gap-2 whitespace-nowrap">
                             <RowButton onClick={() => connectAgent(server)} disabled={busy}>
                               {server.agentKeyPrefix ? "New key" : "Connect agent"}
+                            </RowButton>
+                            <RowButton onClick={() => setLimitsFor(server)} disabled={busy}>
+                              Alert limits
                             </RowButton>
                             {server.agentKeyPrefix && (
                               <RowButton onClick={() => revokeKey(server)} disabled={busy} danger>
@@ -286,10 +296,10 @@ function ServerInventory() {
 
 function AgentState({ server }: { server: Server }) {
   if (!server.agentKeyPrefix) {
-    return <span className="text-sm text-slate-500">Not connected</span>;
+    return <span className="text-sm text-slate-500 whitespace-nowrap">Not connected</span>;
   }
   return (
-    <div className="text-sm">
+    <div className="text-sm whitespace-nowrap">
       <p className={server.lastSeenAt ? "text-slate-300" : "text-amber-400"}>
         {server.lastSeenAt ? `Reported ${formatTimeAgo(server.lastSeenAt).toLowerCase()}` : "Waiting for first report"}
       </p>
@@ -463,8 +473,8 @@ function CommandBlock({ command, testId }: { command: string; testId: string }) 
 function UsageBar({ value, color }: { value: number; color: string }) {
   return (
     <div className="flex items-center gap-2">
-      <span className="w-12">{value.toFixed(1)}%</span>
-      <div className="w-24 h-1.5 bg-navy-900 rounded-full overflow-hidden">
+      <span className="w-14">{value.toFixed(1)}%</span>
+      <div className="hidden min-[1400px]:block w-14 h-1.5 bg-navy-900 rounded-full overflow-hidden">
         <div className={`h-full ${color}`} style={{ width: `${Math.min(value, 100)}%` }}></div>
       </div>
     </div>

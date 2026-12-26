@@ -135,6 +135,8 @@ model Server {
   agentKeyPrefix String?
   // Last time the server's agent reported
   lastSeenAt     DateTime?
+  // Its own alert limits (AlertLimitsSchema in the contract); null for the defaults
+  alertLimits    Json?
 
   metrics        Metric[]
   alerts         Alert[]

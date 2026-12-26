@@ -1,6 +1,7 @@
 import { initClient } from "@ts-rest/core";
 import {
   contract,
+  type TAlertLimits,
   type TAlertSchema,
   type TAgentKeySchema,
   type TCreateServerBodySchema,
@@ -14,6 +15,7 @@ import {
   type TMetricSchema,
   type TPasswordResetLinkSchema,
   type TRegisterBodySchema,
+  type TServerAlertLimits,
   type TServerWithRelationsSchema,
   type TSessionOrganizationSchema,
   type TSessionSchema,
@@ -29,6 +31,8 @@ export type Metric = TMetricSchema;
 export type MetricHistory = TMetricHistory;
 export type MetricHistoryRange = TMetricHistoryRange;
 export type Alert = TAlertSchema;
+export type AlertLimits = TAlertLimits;
+export type ServerAlertLimits = TServerAlertLimits;
 export type DashboardSummary = TDashboardSummarySchema;
 export type Webhook = TWebhookSchema;
 /** A member of the current organisation (Users page). */
@@ -175,6 +179,11 @@ export const api = {
     unwrap(client.inframind.createAgentKey({ params: { id } })).then(data),
   revokeAgentKey: (id: string) =>
     unwrap(client.inframind.revokeAgentKey({ params: { id } })).then(data),
+  getAlertLimits: (id: string) =>
+    unwrap(client.inframind.getAlertLimits({ params: { id } })).then(data),
+  /** `null` goes back to the default limits. */
+  updateAlertLimits: (id: string, limits: AlertLimits | null) =>
+    unwrap(client.inframind.updateAlertLimits({ params: { id }, body: { limits } })).then(data),
   getLatestMetrics: (serverId: string, limit = 24) =>
     unwrap(
       client.inframind.getLatestServerMetrics({
