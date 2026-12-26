@@ -11,6 +11,7 @@ import { alertLimitsOf } from "./alert-limits";
 import { forgetAgentServers } from "./agent-servers";
 import { resolveAlerts, settle, trackReading } from "./alerting";
 import { analyzeMetrics, type AnomalyAlert } from "./anomaly";
+import { baselineOf, findUnusual, UNUSUAL_ALERT_TYPE } from "./baseline";
 import { dispatchAlertWebhooks } from "./webhooks";
 
 type Readings = TAgentMetricBodySchema;
@@ -189,6 +190,8 @@ export const recordMetric = async (
  * to stay high for a minute before it raises an alert, and its alerts are
  * resolved after five normal minutes (see alerting.ts). The server is DEGRADED
  * while a CRITICAL anomaly lasts, and ONLINE again after the last one ends.
+ * Usage far above what is normal for the server raises a warning too, after
+ * ten minutes (see baseline.ts).
  */
 export const recordAgentMetric = async (
   server: MetricServer,
@@ -196,11 +199,20 @@ export const recordAgentMetric = async (
   now = new Date(),
 ) => {
   const metric = await saveReading(server, readings);
-  const { raise, recovered } = trackReading(
+  const unusual = findUnusual(
+    readings,
+    baselineOf(server.id, now.getTime()),
+    alertLimitsOf(server.alertLimits),
+    server.name,
+  );
+  const { raise: lasting, recovered } = trackReading(
     server.id,
-    anomaliesIn(server, readings),
+    [...anomaliesIn(server, readings), ...unusual.anomalies],
     now.getTime(),
   );
+  const raise = unusual.covered
+    ? lasting.filter((anomaly) => anomaly.type !== UNUSUAL_ALERT_TYPE)
+    : lasting;
 
   const alerts = await raiseAlerts(server, raise);
   if (raise.some(isCritical) && server.status !== "DEGRADED") {

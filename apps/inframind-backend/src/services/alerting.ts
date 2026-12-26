@@ -3,6 +3,7 @@ import prisma from "../db";
 import { emit } from "../socket";
 import { serialize } from "../controllers/helpers";
 import type { AnomalyAlert } from "./anomaly";
+import { UNUSUAL_ALERT_TYPE } from "./baseline";
 import { dispatchRecoveryWebhooks } from "./webhooks";
 
 /**
@@ -12,11 +13,20 @@ import { dispatchRecoveryWebhooks } from "./webhooks";
 const SLACK_MS = 5 * 1000;
 /** A metric must stay over its threshold this long before it raises an alert. */
 export const RAISE_AFTER_MS = 60 * 1000 - SLACK_MS;
+/** Usage that is only unusual for the server has to last longer. */
+export const RAISE_UNUSUAL_AFTER_MS = 10 * 60 * 1000 - SLACK_MS;
 /** And stay below it this long before its alerts are resolved. */
 export const RESOLVE_AFTER_MS = 5 * 60 * 1000 - SLACK_MS;
 
-/** The alert types raised from readings (see anomaly.ts). */
-const METRIC_TYPES = ["cpu", "memory", "network", "disk", "anomaly"];
+/** The alert types raised from readings (see anomaly.ts and baseline.ts). */
+const METRIC_TYPES = [
+  "cpu",
+  "memory",
+  "network",
+  "disk",
+  "anomaly",
+  UNUSUAL_ALERT_TYPE,
+];
 
 /** How long one metric of one server has been in its current state, in ms. */
 interface Track {
@@ -86,7 +96,9 @@ export const trackReading = (
     track.elevatedSince ??= now;
     track.criticalSince = critical ? (track.criticalSince ?? now) : null;
     const since = critical ? track.criticalSince : track.elevatedSince;
-    if (lasted(since, now, RAISE_AFTER_MS)) raise.push(anomaly);
+    const atLeast =
+      type === UNUSUAL_ALERT_TYPE ? RAISE_UNUSUAL_AFTER_MS : RAISE_AFTER_MS;
+    if (lasted(since, now, atLeast)) raise.push(anomaly);
   }
   return { raise, recovered };
 };

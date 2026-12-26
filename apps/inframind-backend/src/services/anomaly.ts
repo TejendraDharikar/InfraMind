@@ -5,8 +5,7 @@
  * its own limits; the defaults are in the contract (DEFAULT_ALERT_LIMITS).
  * Analyzes incoming metrics and generates alert suggestions
  * when values exceed defined thresholds.
- *
- * Future: Replace with ML-based detection (Isolation Forest, etc.)
+ * What is unusual for one server, below its limits, is in baseline.ts.
  */
 
 import type { Severity } from "@prisma/client";
