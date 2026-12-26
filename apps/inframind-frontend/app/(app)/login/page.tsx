@@ -3,9 +3,9 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { AuthCard, Field, FormError, SubmitButton } from "../components/AuthForm";
-import { errorMessage } from "../lib/api";
-import { enterApp, safeNextPath, useAuth } from "../lib/auth";
+import { AuthCard, Field, FormError, SubmitButton } from "../../components/AuthForm";
+import { errorMessage } from "../../lib/api";
+import { enterApp, safeNextPath, useAuth } from "../../lib/auth";
 
 function LoginForm() {
   const { state, login } = useAuth();

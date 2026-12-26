@@ -3,9 +3,9 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { AuthCard, Field, FormError, SubmitButton } from "../components/AuthForm";
-import { errorMessage } from "../lib/api";
-import { enterApp, safeNextPath, useAuth } from "../lib/auth";
+import { AuthCard, Field, FormError, SubmitButton } from "../../components/AuthForm";
+import { errorMessage } from "../../lib/api";
+import { enterApp, safeNextPath, useAuth } from "../../lib/auth";
 
 function RegisterForm() {
   const { state, register } = useAuth();
@@ -74,7 +74,7 @@ function RegisterForm() {
           label="Organisation name"
           autoComplete="organization"
           maxLength={100}
-          placeholder={`${name.trim() || "Your"}'s organisation`}
+          placeholder={name.trim() ? `${name.trim()}'s organisation` : "Your organisation"}
           hint="Your workspace. You can rename it later."
           value={organizationName}
           onChange={(e) => setOrganizationName(e.target.value)}

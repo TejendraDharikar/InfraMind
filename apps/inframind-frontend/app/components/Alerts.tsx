@@ -59,7 +59,7 @@ export default function Alerts({ alerts, isLoading }: AlertsProps) {
                 <div className="flex gap-3">
                   <div className="shrink-0 text-xl pt-0.5">{config.icon}</div>
                   <div className="flex-1 min-w-0">
-                    <p className={`text-sm font-medium text-slate-200 leading-snug mb-1.5 group-hover:text-white transition-colors`}>
+                    <p className={`text-sm font-medium text-slate-200 leading-snug break-words mb-1.5 group-hover:text-white transition-colors`}>
                       {alert.message}
                     </p>
                     <div className="flex items-center gap-3 text-xs text-slate-400">

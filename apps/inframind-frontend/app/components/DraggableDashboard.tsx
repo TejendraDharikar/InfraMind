@@ -22,9 +22,9 @@ const STORAGE_KEY = "inframind-dashboard-layout-v2";
 
 const DEFAULT_LAYOUTS: Layouts = {
   lg: [
-    { i: "chart", x: 0, y: 0, w: 8, h: 10 },
-    { i: "alerts", x: 8, y: 0, w: 4, h: 10 },
-    { i: "serverGrid", x: 0, y: 10, w: 12, h: 8 },
+    { i: "chart", x: 0, y: 0, w: 8, h: 8 },
+    { i: "alerts", x: 8, y: 0, w: 4, h: 8 },
+    { i: "serverGrid", x: 0, y: 8, w: 12, h: 8 },
   ],
   md: [
     { i: "chart", x: 0, y: 0, w: 10, h: 8 },

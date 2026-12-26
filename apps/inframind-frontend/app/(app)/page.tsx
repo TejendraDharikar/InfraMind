@@ -1,16 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import DashboardLayout from "./components/DashboardLayout";
-import StatCard from "./components/StatCard";
-import ServerStatusGrid from "./components/ServerStatusGrid";
-import MetricsChart from "./components/MetricsChart";
-import Alerts from "./components/Alerts";
-import DraggableDashboard from "./components/DraggableDashboard";
-import GettingStarted from "./components/GettingStarted";
-import { api, errorMessage, type Alert, type DashboardSummary, type Metric, type Server } from "./lib/api";
-import { useAuth } from "./lib/auth";
-import { useSocketEvent } from "./lib/socket";
+import DashboardLayout from "../components/DashboardLayout";
+import StatCard from "../components/StatCard";
+import ServerStatusGrid from "../components/ServerStatusGrid";
+import MetricsChart from "../components/MetricsChart";
+import Alerts from "../components/Alerts";
+import DraggableDashboard from "../components/DraggableDashboard";
+import GettingStarted from "../components/GettingStarted";
+import { api, errorMessage, type Alert, type DashboardSummary, type Metric, type Server } from "../lib/api";
+import { useAuth } from "../lib/auth";
+import { useSocketEvent } from "../lib/socket";
 
 const MAX_CHART_POINTS = 24;
 
@@ -53,7 +53,7 @@ function Overview() {
         setServers(serverData);
         setAlerts(alertData);
 
-        const first = serverData[0];
+        const first = serverData.find((s) => s.metrics?.length) ?? serverData[0];
         if (first) {
           setChartServerId(first.id);
           setMetrics(await api.getLatestMetrics(first.id, MAX_CHART_POINTS));
@@ -116,7 +116,7 @@ function Overview() {
       <div className="mb-8 flex justify-between items-end">
         <div>
           <h1 className="text-2xl font-bold text-white mb-2">Infrastructure Overview</h1>
-          <p className="text-slate-400">Monitor your system health and AI-detected anomalies.</p>
+          <p className="text-slate-400">How your servers are doing right now.</p>
         </div>
       </div>
 
@@ -133,7 +133,7 @@ function Overview() {
       <DraggableDashboard>
         {{
           stats: (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">
               <StatCard
                 title="Total Servers"
                 value={summary?.summary.totalServers ?? 0}

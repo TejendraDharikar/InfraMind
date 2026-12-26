@@ -4,6 +4,7 @@ import { useState } from "react";
 import { errorMessage } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { AuthCard, Field, FormError, SubmitButton } from "./AuthForm";
+import { DeleteAccount } from "./DeleteAccount";
 
 /**
  * Shown to a signed-in user who belongs to no organisation, for example after
@@ -55,6 +56,12 @@ export default function CreateOrganization() {
         />
         <SubmitButton busy={busy}>{busy ? "Creating…" : "Create organisation"}</SubmitButton>
       </form>
+      <details className="mt-6 text-sm">
+        <summary className="cursor-pointer text-slate-400">Don&apos;t need your account any more?</summary>
+        <div className="mt-4">
+          <DeleteAccount />
+        </div>
+      </details>
     </AuthCard>
   );
 }

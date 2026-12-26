@@ -36,7 +36,10 @@ export function AlertLimitsForm({ server, onClose }: { server: Server; onClose: 
   const section = useRef<HTMLElement>(null);
 
   // It opens above the table, which may be out of view.
-  useEffect(() => section.current?.scrollIntoView({ block: "nearest" }), []);
+  useEffect(() => {
+    // In braces: newer browsers return a promise, which React would take for a cleanup.
+    section.current?.scrollIntoView({ block: "nearest" });
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -96,7 +99,7 @@ export function AlertLimitsForm({ server, onClose }: { server: Server; onClose: 
   };
 
   return (
-    <section ref={section} aria-label={`Alert limits for ${server.name}`} className="glass-card mb-6 p-5">
+    <section ref={section} aria-label={`Alert limits for ${server.name}`} className="glass-card scroll-mt-20 mb-6 p-5">
       <form onSubmit={submit} noValidate className="space-y-4">
         <div>
           <h3 className="font-medium text-slate-200">Alert limits for {server.name}</h3>

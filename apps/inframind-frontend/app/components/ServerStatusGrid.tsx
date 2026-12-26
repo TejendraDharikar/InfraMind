@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Server } from "../lib/api";
 import { SERVER_STATUS } from "../lib/status";
 
@@ -9,7 +10,7 @@ interface ServerStatusGridProps {
 export default function ServerStatusGrid({ servers, isLoading }: ServerStatusGridProps) {
   if (isLoading) {
     return (
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
         {[1, 2, 3, 4].map((i) => (
           <div key={i} className="glass-card p-5 animate-pulse h-32">
             <div className="flex justify-between items-center mb-4">
@@ -28,7 +29,7 @@ export default function ServerStatusGrid({ servers, isLoading }: ServerStatusGri
   }
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
       {servers.length === 0 && (
         <p className="text-slate-500 col-span-full">No servers are being tracked yet.</p>
       )}
@@ -38,15 +39,15 @@ export default function ServerStatusGrid({ servers, isLoading }: ServerStatusGri
         const status = SERVER_STATUS[server.status];
 
         return (
-          <div key={server.id} className="glass-card p-5 group cursor-pointer">
-            <div className="flex justify-between items-start mb-1">
-              <h4 className="font-semibold text-slate-100 group-hover:text-electric-blue transition-colors">{server.name}</h4>
-              <div className={`px-2.5 py-1 rounded-full text-xs font-medium border flex items-center gap-1.5 ${status.badge}`}>
+          <Link key={server.id} href={`/metrics?server=${server.id}`} className="glass-card block min-w-0 p-5 group">
+            <div className="flex justify-between items-start gap-2 mb-1">
+              <h3 className="min-w-0 break-words font-semibold text-slate-100 group-hover:text-electric-blue transition-colors">{server.name}</h3>
+              <div className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-medium border flex items-center gap-1.5 ${status.badge}`}>
                 <span className={`w-1.5 h-1.5 rounded-full ${status.dot}`}></span>
                 {status.label}
               </div>
             </div>
-            <p className="text-xs text-slate-400 mb-4 font-mono">{server.hostName}</p>
+            <p className="text-xs text-slate-400 mb-4 font-mono break-all">{server.hostName}</p>
             
             <div className="grid grid-cols-2 gap-3 mt-auto">
               <div className="bg-navy-900/50 rounded-lg p-2 border border-white/5">
@@ -62,7 +63,7 @@ export default function ServerStatusGrid({ servers, isLoading }: ServerStatusGri
                 </p>
               </div>
             </div>
-          </div>
+          </Link>
         );
       })}
     </div>
