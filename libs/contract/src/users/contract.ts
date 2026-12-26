@@ -2,6 +2,7 @@ import { initContract } from "@ts-rest/core";
 import { access, commonErrorResponses } from "../common";
 import {
   CreateUserBodySchema,
+  PasswordResetLinkResponseSchema,
   UpdateUserBodySchema,
   UserResponseSchema,
   UsersListResponseSchema,
@@ -44,6 +45,14 @@ export const usersContract = c.router(
       responses: { 200: UserResponseSchema },
       summary:
         "Remove a member from the current organisation (the account itself stays)",
+    },
+    createPasswordReset: {
+      method: "POST",
+      path: "/users/:id/password-reset",
+      body: c.noBody(),
+      responses: { 201: PasswordResetLinkResponseSchema },
+      summary:
+        "Make a one-time password reset link for a member who belongs to no other organisation",
     },
   },
   {

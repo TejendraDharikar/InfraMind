@@ -20,6 +20,6 @@ export function middleware(request: NextRequest) {
 export const config = {
   // Everything except the public pages, the API proxy and static assets.
   matcher: [
-    "/((?!login|register|api|_next/static|_next/image|favicon\\.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    "/((?!login|register|reset-password|api|_next/static|_next/image|favicon\\.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 };

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ROLE_RANK } from "@inframind/contract";
 import DashboardLayout from "../components/DashboardLayout";
 import { Field, FormError } from "../components/AuthForm";
-import { api, errorMessage, type Role, type User } from "../lib/api";
+import { api, errorMessage, type PasswordResetLink, type Role, type User } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { formatTimeAgo, ROLE_LABEL } from "../lib/status";
 
@@ -25,6 +25,7 @@ function UserManagement() {
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [isAdding, setIsAdding] = useState(false);
+  const [reset, setReset] = useState<{ user: User; link: PasswordResetLink } | null>(null);
 
   useEffect(() => {
     api
@@ -60,6 +61,12 @@ function UserManagement() {
     run(target.id, async () => {
       const updated = await api.updateUser(target.id, { role });
       setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+    });
+
+  const resetPassword = (target: User) =>
+    run(target.id, async () => {
+      setReset(null);
+      setReset({ user: target, link: await api.createPasswordReset(target.id) });
     });
 
   const remove = (target: User) => {
@@ -105,7 +112,9 @@ function UserManagement() {
         />
       )}
 
-      <div className="glass-card overflow-hidden">
+      {reset && <ResetLink key={reset.link.url} {...reset} onClose={() => setReset(null)} />}
+
+      <div className="glass-card overflow-x-auto">
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="border-b border-white/5 bg-white/[0.02]">
@@ -151,15 +160,24 @@ function UserManagement() {
                       )}
                     </td>
                     <td className="py-4 px-6 text-sm text-slate-400">{formatTimeAgo(user.createdAt)}</td>
-                    <td className="py-4 px-6 text-right">
+                    <td className="py-4 px-6 text-right whitespace-nowrap">
                       {editable && (
-                        <button
-                          onClick={() => remove(user)}
-                          disabled={busy}
-                          className="text-sm font-medium px-3 py-1.5 rounded-lg border border-red-500/30 text-red-400 hover:bg-red-500/10 transition-colors disabled:opacity-50"
-                        >
-                          Remove
-                        </button>
+                        <>
+                          <button
+                            onClick={() => resetPassword(user)}
+                            disabled={busy}
+                            className="mr-2 text-sm font-medium px-3 py-1.5 rounded-lg border border-white/10 text-slate-300 hover:bg-white/5 transition-colors disabled:opacity-50"
+                          >
+                            Reset password
+                          </button>
+                          <button
+                            onClick={() => remove(user)}
+                            disabled={busy}
+                            className="text-sm font-medium px-3 py-1.5 rounded-lg border border-red-500/30 text-red-400 hover:bg-red-500/10 transition-colors disabled:opacity-50"
+                          >
+                            Remove
+                          </button>
+                        </>
                       )}
                     </td>
                   </tr>
@@ -170,6 +188,55 @@ function UserManagement() {
         </table>
       </div>
     </>
+  );
+}
+
+/** Shows a new reset link once, to copy and pass on. */
+function ResetLink({
+  user,
+  link,
+  onClose,
+}: {
+  user: User;
+  link: PasswordResetLink;
+  onClose: () => void;
+}) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    await navigator.clipboard.writeText(link.url);
+    setCopied(true);
+  };
+
+  return (
+    <section aria-label="Password reset link" className="glass-card mb-6 p-5 space-y-3">
+      <div>
+        <h3 className="font-medium text-slate-200">Password reset link for {user.email}</h3>
+        <p className="text-xs text-slate-400 mt-1">
+          Send it only to them: whoever opens it can choose their password. It works once, until{" "}
+          {new Date(link.expiresAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}, and isn&apos;t
+          shown again. A new link replaces this one.
+        </p>
+      </div>
+      <input
+        readOnly
+        aria-label="Reset link"
+        value={link.url}
+        onFocus={(e) => e.target.select()}
+        className="w-full bg-navy-900 border border-white/10 rounded-lg px-3 py-2.5 font-mono text-xs text-slate-200 focus:outline-none focus:border-electric-blue/50"
+      />
+      <div className="flex gap-3 justify-end">
+        <button type="button" onClick={onClose} className="text-slate-400 hover:text-white px-4 py-2 text-sm font-medium">
+          Close
+        </button>
+        <button
+          type="button"
+          onClick={copy}
+          className="bg-electric-blue hover:bg-blue-500 text-white px-5 py-2 text-sm font-medium rounded-lg transition-colors"
+        >
+          {copied ? "Copied" : "Copy link"}
+        </button>
+      </div>
+    </section>
   );
 }
 
@@ -228,7 +295,7 @@ function NewUserForm({
           autoComplete="new-password"
           minLength={8}
           maxLength={128}
-          hint="Share it securely; they can't change it yet."
+          hint="Share it securely; they can change it under Settings."
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />

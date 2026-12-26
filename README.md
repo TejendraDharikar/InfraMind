@@ -258,7 +258,7 @@ Backend variables, read from `apps/inframind-backend/.env`:
 | `PORT` | no | `5000` | HTTP port |
 | `FRONTEND_ORIGIN` | no | `http://localhost:3000` | Origin allowed by CORS and Socket.io |
 | `SESSION_TTL_SECONDS` | no | `604800` (7 days) | Session and cookie lifetime |
-| `AUTH_RATE_LIMIT` | no | `20` | Login, register and password-change attempts per 15 minutes per IP |
+| `AUTH_RATE_LIMIT` | no | `20` | Login, register, password-change and password-reset attempts per 15 minutes per IP |
 | `TRUST_PROXY` | no | `loopback` | Express `trust proxy` setting, so rate limits see real client IPs |
 | `SEED_ADMIN_EMAIL` | no | `admin@inframind.local` | First SUPER_ADMIN created by `yarn db:seed` |
 | `SEED_ADMIN_PASSWORD` | no | random, printed once | Its password |
@@ -326,7 +326,10 @@ Removing someone takes them out of the organisation only; their account and othe
 - Passwords are hashed with scrypt. The hash is excluded from every Prisma query by default; only the login flow asks for it.
 - A wrong password and an unknown email get the same response and take the same time, so the API doesn't reveal which accounts exist.
 - Anyone signed in can change their own password under Settings (`PUT /api/auth/password`). The current password is required, and a wrong one answers `400`, not `401`, so the session stays valid. A change **signs the user out everywhere else**: every token carries the user's `sessionVersion`, the change increments it, tokens with an older version are refused, and the user's open Socket.io connections are closed. The browser that made the change gets a fresh cookie and stays signed in.
-- Login, register and password changes are rate-limited per client IP. Going over the limit returns `429`.
+- Someone who **forgot** their password gets a one-time link. An admin makes it with **Reset password** on the Users page and passes it on; no email service is involved. The link opens `/reset-password`, works once within 24 hours, and signs the person out everywhere. A new link replaces the last one, and only a hash of its token is stored.
+  - Admins can do this only for members they manage who belong to **no other organisation**: a password opens all of an account's organisations. This is checked again when the link is used.
+  - For everyone else (an only owner, or a member of several organisations), whoever runs the site makes the link with access to the database: `yarn reset-link someone@example.com https://<site>`. It uses the `DATABASE_URL` in `apps/inframind-backend/.env`. Make sure you know who is asking first.
+- Login, register, password changes and resets are rate-limited per client IP. Going over the limit returns `429`.
 - Socket.io connections must be signed in. In production the frontend (Vercel) and backend (Render) are different sites, so the browser can't send the session cookie to the backend. Instead it calls `POST /api/auth/socket-token` (through the proxied API, where the cookie works) and passes the result as `auth.token`. The token lasts 60 seconds, is fetched again for every reconnect, and is rejected as a session cookie. When both share a site (local dev) the cookie also works.
 
 **Roles**, per organisation, from least to most privileged:
@@ -388,6 +391,7 @@ Dates are ISO-8601 strings. Enum values are uppercase (`ONLINE`, `CRITICAL`, `RE
 | POST | `/auth/logout` | public | Sign out (clears the cookie) |
 | GET | `/auth/me` | session | The current user, organisation, role and all their organisations |
 | PUT | `/auth/password` | session | Change your own password (`currentPassword`, `newPassword`) and end your other sessions; rate-limited |
+| POST | `/auth/password-reset` | public | Choose a new password with a reset link (`token`, `newPassword`); rate-limited |
 | POST | `/organizations` | session | Create an organisation (you become `SUPER_ADMIN`) and switch to it |
 | POST | `/organizations/:id/switch` | session | Switch the session to an organisation you belong to |
 | PUT | `/organizations/current` | ADMIN | Rename the current organisation |
@@ -423,6 +427,7 @@ Dates are ISO-8601 strings. Enum values are uppercase (`ONLINE`, `CRITICAL`, `RE
 | GET | `/users` | ADMIN | Members of the current organisation |
 | GET | `/users/:id` | ADMIN | One member |
 | POST | `/users` | ADMIN | Add an existing account by email, or create one with a starting password |
+| POST | `/users/:id/password-reset` | ADMIN | Make a one-time password reset link for a member |
 | PUT | `/users/:id` | ADMIN | Change a member's role, or your own name and email |
 | DELETE | `/users/:id` | ADMIN | Remove from the organisation (the account stays) |
 | GET | `/subscriptions` | ADMIN | List |
@@ -524,11 +529,12 @@ Settings explains where to find a Slack or Discord URL. **Send test** posts a sa
 yarn nx run inframind-backend:test
 ```
 
-10 suites run against a mocked Prisma client:
+11 suites run against a mocked Prisma client:
 
 - `admin.test.ts`: users, projects, subscriptions and the role rules.
 - `infrastructure.test.ts`: servers, metrics, alerts, webhooks, dashboard, access control and error mapping.
 - `auth.test.ts`: register, login, `/me`, logout and cookie flags.
+- `password-reset.test.ts`: who may make a reset link, and when one works.
 - `rate-limit.test.ts`: login throttling.
 - `organizations.test.ts`: isolation between organisations; creating, switching, renaming, leaving and deleting them.
 - `webhooks.test.ts`: message formats, refused URLs, delivery and test messages.

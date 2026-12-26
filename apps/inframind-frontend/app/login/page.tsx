@@ -70,6 +70,9 @@ function LoginForm() {
           onChange={(e) => setPassword(e.target.value)}
         />
         <SubmitButton busy={busy}>{busy ? "Signing in…" : "Sign in"}</SubmitButton>
+        <p className="text-center text-xs text-slate-400">
+          Forgot your password? Ask an admin of your organisation for a reset link.
+        </p>
       </form>
     </AuthCard>
   );

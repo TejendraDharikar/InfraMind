@@ -13,6 +13,7 @@ import {
   hashPassword,
   verifyPassword,
 } from "../services/password";
+import { redeemResetLink } from "../services/password-reset";
 import { defaultOrganizationName, sessionBody } from "../services/session";
 import { disconnectUser } from "../socket";
 import { created, ok } from "./helpers";
@@ -136,6 +137,8 @@ export const changePassword: AppRouteImplementation<
       sessionVersion: { increment: 1 },
     },
   });
+  // A reset link made before this must not undo it.
+  await prisma.passwordReset.deleteMany({ where: { userId: id } });
   startSession(res, updated, req.membership?.organizationId ?? null);
   // This browser's own connection closes too; it reconnects with the new cookie.
   disconnectUser(id);
@@ -144,6 +147,33 @@ export const changePassword: AppRouteImplementation<
     body: {
       success: true,
       message: "Password changed. You've been signed out everywhere else.",
+    },
+  };
+};
+
+/**
+ * Sets a new password with a reset link. Doesn't sign in: the person does that
+ * with the new password. A link that can't be used is always the same 400.
+ */
+export const resetPassword: AppRouteImplementation<
+  C["resetPassword"]
+> = async ({ body }) => {
+  const userId = await redeemResetLink(body.token, body.newPassword);
+  if (!userId) {
+    return {
+      status: 400,
+      body: {
+        success: false,
+        error: "This link has expired or was already used. Ask for a new one",
+      },
+    };
+  }
+  disconnectUser(userId);
+  return {
+    status: 200,
+    body: {
+      success: true,
+      message: "Password changed. Sign in with the new one.",
     },
   };
 };

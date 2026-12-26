@@ -40,6 +40,14 @@ export type TChangePasswordBodySchema = z.infer<
   typeof ChangePasswordBodySchema
 >;
 
+export const ResetPasswordBodySchema = z.object({
+  /** From the reset link, after the #. */
+  token: z.string().min(1).max(200),
+  newPassword: PasswordSchema,
+});
+
+export type TResetPasswordBodySchema = z.infer<typeof ResetPasswordBodySchema>;
+
 /** An organisation the user belongs to, with their role in it. */
 export const SessionOrganizationSchema = OrganizationSchema.extend({
   role: RoleSchema,

@@ -12,6 +12,7 @@ import {
   type TMetricHistory,
   type TMetricHistoryRange,
   type TMetricSchema,
+  type TPasswordResetLinkSchema,
   type TRegisterBodySchema,
   type TServerWithRelationsSchema,
   type TSessionOrganizationSchema,
@@ -32,6 +33,7 @@ export type DashboardSummary = TDashboardSummarySchema;
 export type Webhook = TWebhookSchema;
 /** A member of the current organisation (Users page). */
 export type User = TUserSchema;
+export type PasswordResetLink = TPasswordResetLinkSchema;
 /** The signed-in user, their current organisation and role, and all their organisations. */
 export type Session = TSessionSchema;
 export type SessionOrganization = TSessionOrganizationSchema;
@@ -125,6 +127,8 @@ export const api = {
   register: (body: TRegisterBodySchema) =>
     unwrap(client.authentication.register({ body })).then(data),
   logout: () => unwrap(client.authentication.logout()),
+  resetPassword: (token: string, newPassword: string) =>
+    unwrap(client.authentication.resetPassword({ body: { token, newPassword } })),
   changePassword: (currentPassword: string, newPassword: string) =>
     unwrap(
       client.authentication.changePassword({
@@ -207,6 +211,8 @@ export const api = {
 
   // Users (ADMIN)
   getUsers: () => unwrap(client.users.getUsers()).then(data),
+  createPasswordReset: (id: string) =>
+    unwrap(client.users.createPasswordReset({ params: { id } })).then(data),
   createUser: (body: TCreateUserBodySchema) =>
     unwrap(client.users.createUser({ body })).then(data),
   updateUser: (id: string, body: TUpdateUserBodySchema) =>
