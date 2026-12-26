@@ -231,6 +231,21 @@ In production everything runs in Singapore: the backend on Render (`render.yaml`
 
 Vercel project settings: Root Directory `apps/inframind-frontend`, with "Include files outside the root directory" on. `apps/inframind-frontend/vercel.json` sets the region and builds `@inframind/contract` before `next build`. Set `BACKEND_URL` and `NEXT_PUBLIC_BACKEND_URL` to the Render URL; both are read at build time, so redeploy after changing them. On Render, `FRONTEND_ORIGIN` must be the Vercel URL.
 
+#### Backup backend
+
+If Render is down, the backend can run on your own computer behind a free [Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/), at `https://inframind-api.tejendradharikar.com.np`. It uses the same Docker image and the same Neon database, and opens no port on the computer or router. You need Docker, the domain's DNS on Cloudflare, and a root `.env` for the production database (`neon env pull`).
+
+1. `scripts/backup-backend.sh setup`: open the link it prints, sign in to Cloudflare and pick `tejendradharikar.com.np`. Needed once.
+2. `scripts/backup-backend.sh start`: starts the backend and the tunnel. They come back by themselves after a reboot.
+3. On Vercel, set `BACKEND_URL` and `NEXT_PUBLIC_BACKEND_URL` to `https://inframind-api.tejendradharikar.com.np` and redeploy.
+4. `scripts/backup-backend.sh status`: checks the tunnel and the website.
+
+`logs`, `update` (rebuild from the code checked out now) and `stop` do the rest. Pushing to `main` doesn't update the backup.
+
+- The site is down while the computer sleeps, is off or has no internet, so turn off automatic suspend.
+- Secrets are kept in `~/.config/inframind-backup`, outside the repository. It has its own `JWT_SECRET`, so everyone signs in again after a switch.
+- Agents keep the address they were installed with. To move back to Render without reinstalling them, add `inframind-api.tejendradharikar.com.np` to the Render service as a custom domain and point its DNS record there, instead of changing the address on Vercel.
+
 ## Configuration
 
 Backend variables, read from `apps/inframind-backend/.env`:
