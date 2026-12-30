@@ -15,6 +15,12 @@ services:
       dockerfile: apps/inframind-backend/Dockerfile
     env_file: "${BACKUP_DIR:?run scripts/backup-backend.sh}/backend.env"
     # No published port: only the tunnel can reach it.
+    # Nothing in the container can write to its own files or gain rights.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 200
+    tmpfs: [/tmp]
     restart: unless-stopped
     logging: *logging
 
@@ -25,6 +31,11 @@ services:
     command: tunnel --no-autoupdate --metrics 127.0.0.1:20241 --config /etc/cloudflared/config.yml run
     volumes:
       - "${BACKUP_DIR}/tunnel:/etc/cloudflared:ro"
+    # Nothing in the container can write to its own files or gain rights.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 200
     healthcheck:
       test:
         [

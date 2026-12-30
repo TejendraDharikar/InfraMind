@@ -1,5 +1,6 @@
 # Local full stack. Production: backend on Render (render.yaml), frontend on Vercel.
 #   JWT_SECRET=$(openssl rand -hex 32) docker compose up --build
+# Reachable from this computer only.
 # Host ports default to 3000/5000; override with FRONTEND_PORT / BACKEND_PORT.
 services:
   # Local Postgres, so Docker runs never touch the Neon production branch.
@@ -22,7 +23,13 @@ services:
       context: .
       dockerfile: apps/inframind-backend/Dockerfile
     ports:
-      - "${BACKEND_PORT:-5000}:5000"
+      - "127.0.0.1:${BACKEND_PORT:-5000}:5000"
+    # Nothing in the container can write to its own files or gain rights.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 200
+    tmpfs: [/tmp]
     environment:
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET (openssl rand -hex 32)}
       FRONTEND_ORIGIN: http://localhost:${FRONTEND_PORT:-3000}
@@ -43,7 +50,16 @@ services:
         BACKEND_URL: http://backend:5000
         NEXT_PUBLIC_BACKEND_URL: http://localhost:${BACKEND_PORT:-5000}
     ports:
-      - "${FRONTEND_PORT:-3000}:3000"
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"
+    # Nothing in the container can write to its own files or gain rights.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 200
+    # Next.js keeps resized pictures here.
+    tmpfs:
+      - /tmp
+      - /app/apps/inframind-frontend/.next/cache:uid=1000,gid=1000
     depends_on:
       backend:
         condition: service_healthy
