@@ -230,6 +230,8 @@ docker compose up --build
 
 Compose runs a local Postgres 17 (data in the `db_data` volume), so Docker runs never touch the Neon production database. The only variable you must set is `JWT_SECRET`; `FRONTEND_PORT` and `BACKEND_PORT` override the host ports. The backend container applies migrations (`prisma migrate deploy`) on start.
 
+Both images hold only what the app needs to run, without npm or yarn. In Compose the backend and frontend run as an ordinary user, on a read-only file system, with no Linux capabilities, and are reachable from this computer only. On a stop, the backend closes live connections first and waits at most 5 seconds for them; browsers reconnect by themselves. CI builds both images, starts them this way and checks them before anything is deployed.
+
 In production everything runs in Singapore: the backend on Render (`render.yaml`, the same Dockerfile), the database on Neon (`aws-ap-southeast-1`) and the frontend on Vercel (functions in `sin1`).
 
 Vercel project settings: Root Directory `apps/inframind-frontend`, with "Include files outside the root directory" on. `apps/inframind-frontend/vercel.json` sets the region and builds `@inframind/contract` before `next build`. Set `BACKEND_URL` and `NEXT_PUBLIC_BACKEND_URL` to the Render URL; both are read at build time, so redeploy after changing them. On Render, `FRONTEND_ORIGIN` must be the Vercel URL.
@@ -592,7 +594,7 @@ Because responses are validated against the contract, a test also fails if a han
   - [x] Postgres on Neon, with Prisma migrations.
   - [x] Deployment: backend on Render (Docker), frontend on Vercel.
   - [x] CI on GitHub Actions: build (with type checks), lint and backend tests on every push to `main` and `develop` and on every pull request.
-  - [ ] Hardened Docker images.
+  - [x] Hardened Docker images: smaller, unprivileged, read-only, and checked in CI.
   - [x] Multi-organisation: organisations, memberships with per-organisation roles, an organisation switcher, isolated data and live events.
 
 Open design questions:

@@ -47,6 +47,52 @@ jobs:
       - name: Test
         run: yarn nx run inframind-backend:test
 
+  # Builds both images and runs them with the restrictions in
+  # docker-compose.yml. Production uses the same backend image, so a broken
+  # one stops the deploy.
+  images:
+    name: Docker images
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      # Only for this run; compose refuses to start without one.
+      - name: Make a session secret
+        run: echo "JWT_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: docker compose build
+
+      - name: Start and wait until healthy
+        run: docker compose up -d --wait --wait-timeout 120
+
+      - name: Check the pages and the API
+        run: |
+          get() { curl -fsS --max-time 10 -o /dev/null -w "%{http_code} $1\n" "$1"; }
+          get http://localhost:3000/
+          get http://localhost:3000/login
+          get http://localhost:5000/api/health
+          get http://localhost:5000/install.sh
+          # Through the frontend's proxy, into the migrated database
+          curl -fsS --max-time 10 -o /dev/null -w "%{http_code} register\n" \
+            -H 'content-type: application/json' \
+            -d '{"email":"ci@example.test","password":"only-for-this-run-1"}' \
+            http://localhost:3000/api/auth/register
+
+      - name: Check that both stop cleanly
+        run: |
+          docker compose stop backend frontend
+          for service in backend frontend; do
+            code=$(docker inspect -f '{{.State.ExitCode}}' "$(docker compose ps -aq "$service")")
+            echo "$service exited with $code"
+            [ "$code" = 0 ]
+          done
+
+      - name: Show the logs
+        if: failure()
+        run: docker compose logs --tail 100
+
   # Deploys the backend to Render once main passes every check. Render's own
   # auto-deploy is off, so this is the only automatic path to production.
   # The frontend deploys through Vercel's Git integration.
@@ -60,7 +106,7 @@ jobs:
   #                           checked at /api/health after the deploy.
   deploy-backend:
     name: Deploy backend to Render
-    needs: check
+    needs: [check, images]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 20
