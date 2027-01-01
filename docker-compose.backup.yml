@@ -1,0 +1,56 @@
+# The production backend on your own computer, behind a free Cloudflare Tunnel.
+# For when Render is down. Run it with scripts/backup-backend.sh, which creates
+# the files in BACKUP_DIR; see "Backup backend" in README.md.
+name: inframind-backup
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+services:
+  backend:
+    image: inframind-backend:backup
+    build:
+      context: .
+      dockerfile: apps/inframind-backend/Dockerfile
+    env_file: "${BACKUP_DIR:?run scripts/backup-backend.sh}/backend.env"
+    # No published port: only the tunnel can reach it.
+    # Nothing in the container can write to its own files or gain rights.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 200
+    tmpfs: [/tmp]
+    restart: unless-stopped
+    logging: *logging
+
+  tunnel:
+    image: ${CLOUDFLARED_IMAGE:?run scripts/backup-backend.sh}
+    # The files in BACKUP_DIR are readable by their owner only.
+    user: "${BACKUP_USER:?run scripts/backup-backend.sh}"
+    command: tunnel --no-autoupdate --metrics 127.0.0.1:20241 --config /etc/cloudflared/config.yml run
+    volumes:
+      - "${BACKUP_DIR}/tunnel:/etc/cloudflared:ro"
+    # Nothing in the container can write to its own files or gain rights.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 200
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "cloudflared",
+          "tunnel",
+          "--metrics",
+          "127.0.0.1:20241",
+          "ready",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+    logging: *logging

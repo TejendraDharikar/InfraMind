@@ -35,6 +35,8 @@ const authRouter = s.router(contract.authentication, {
   logout: auth.logout,
   me: auth.me,
   changePassword: auth.changePassword,
+  deleteAccount: auth.deleteAccount,
+  resetPassword: auth.resetPassword,
   socketToken: auth.socketToken,
 });
 
@@ -44,6 +46,8 @@ const inframindRouter = s.router(contract.inframind, {
   createServer: servers.createServer,
   updateServer: servers.updateServer,
   deleteServer: servers.deleteServer,
+  getAlertLimits: servers.getAlertLimits,
+  updateAlertLimits: servers.updateAlertLimits,
   createAgentKey: servers.createAgentKey,
   revokeAgentKey: servers.revokeAgentKey,
 
@@ -51,6 +55,7 @@ const inframindRouter = s.router(contract.inframind, {
   getMetricById: metrics.getMetricById,
   createMetric: metrics.createMetric,
   getLatestServerMetrics: metrics.getLatestServerMetrics,
+  getServerMetricHistory: metrics.getServerMetricHistory,
 
   getAlerts: alerts.getAlerts,
   getAlertById: alerts.getAlertById,
@@ -88,6 +93,7 @@ const usersRouter = s.router(contract.users, {
   createUser: users.createUser,
   updateUser: users.updateUser,
   deleteUser: users.deleteUser,
+  createPasswordReset: users.createPasswordReset,
 });
 
 const projectsRouter = s.router(contract.projects, {
@@ -160,7 +166,7 @@ const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   res.status(500).json({ success: false, error: "Internal server error" });
 };
 
-/** Slows down password guessing (login, register, password change): 20 attempts per 15 minutes per client IP. */
+/** Slows down password guessing (login, register, password change and reset, account deletion): 20 attempts per 15 minutes per client IP. */
 const authRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: Number(process.env.AUTH_RATE_LIMIT) || 20,
@@ -178,7 +184,16 @@ const router: Router = express.Router();
 
 router.use(cookieParser());
 router.use(authenticate);
-router.use(["/auth/login", "/auth/register", "/auth/password"], authRateLimit);
+router.use(
+  [
+    "/auth/login",
+    "/auth/register",
+    "/auth/password",
+    "/auth/password-reset",
+    "/auth/account",
+  ],
+  authRateLimit,
+);
 
 createExpressEndpoints(contract.agent, agentRouter, router, endpointOptions);
 

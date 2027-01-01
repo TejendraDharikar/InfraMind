@@ -1,4 +1,5 @@
 import type { AppRouteImplementation } from "@ts-rest/express";
+import type { ServerStatus, Severity } from "@prisma/client";
 import type { dashboardContract } from "@inframind/contract";
 import prisma from "../db";
 import { currentMember } from "../middleware/auth";
@@ -14,25 +15,18 @@ export const getDashboardSummary: AppRouteImplementation<
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
   // Alerts and metrics belong to the organisation through their server.
   const servers = { organizationId };
-  const alerts = { server: servers, status: "OPEN" as const };
 
-  const [
-    totalServers,
-    openAlerts,
-    criticalAlerts,
-    warningAlerts,
-    online,
-    degraded,
-    offline,
-    averages,
-  ] = await Promise.all([
-    prisma.server.count({ where: servers }),
-    prisma.alert.count({ where: alerts }),
-    prisma.alert.count({ where: { ...alerts, severity: "CRITICAL" } }),
-    prisma.alert.count({ where: { ...alerts, severity: "WARNING" } }),
-    prisma.server.count({ where: { ...servers, status: "ONLINE" } }),
-    prisma.server.count({ where: { ...servers, status: "DEGRADED" } }),
-    prisma.server.count({ where: { ...servers, status: "OFFLINE" } }),
+  const [serverGroups, alertGroups, averages] = await Promise.all([
+    prisma.server.groupBy({
+      by: ["status"],
+      where: servers,
+      _count: { _all: true },
+    }),
+    prisma.alert.groupBy({
+      by: ["severity"],
+      where: { server: servers, status: "OPEN" },
+      _count: { _all: true },
+    }),
     prisma.metric.aggregate({
       where: { server: servers, timestamp: { gte: since } },
       _avg: {
@@ -44,6 +38,12 @@ export const getDashboardSummary: AppRouteImplementation<
       _count: { _all: true },
     }),
   ]);
+  const total = (groups: { _count: { _all: number } }[]) =>
+    groups.reduce((sum, group) => sum + group._count._all, 0);
+  const serversWith = (status: ServerStatus) =>
+    total(serverGroups.filter((group) => group.status === status));
+  const alertsWith = (severity: Severity) =>
+    total(alertGroups.filter((group) => group.severity === severity));
 
   return {
     status: 200,
@@ -51,12 +51,16 @@ export const getDashboardSummary: AppRouteImplementation<
       success: true,
       data: {
         summary: {
-          totalServers,
-          totalAlerts: openAlerts,
-          criticalAlerts,
-          warningAlerts,
+          totalServers: total(serverGroups),
+          totalAlerts: total(alertGroups),
+          criticalAlerts: alertsWith("CRITICAL"),
+          warningAlerts: alertsWith("WARNING"),
         },
-        serverStatus: { online, degraded, offline },
+        serverStatus: {
+          online: serversWith("ONLINE"),
+          degraded: serversWith("DEGRADED"),
+          offline: serversWith("OFFLINE"),
+        },
         metrics: {
           average: {
             cpu: round2(averages._avg.cpuUsage ?? 0),

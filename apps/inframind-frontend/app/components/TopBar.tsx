@@ -40,7 +40,7 @@ export default function TopBar({ onOpenNav }: { onOpenNav: () => void }) {
         <button
           onClick={onOpenNav}
           aria-label="Open menu"
-          className="lg:hidden p-2 text-xl leading-none text-slate-300 hover:text-white"
+          className="lg:hidden -ml-1 p-3 text-xl leading-none text-slate-300 hover:text-white"
         >
           ☰
         </button>

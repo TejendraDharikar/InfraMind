@@ -8,6 +8,7 @@ import {
 } from "./support";
 import {
   dispatchAlertWebhooks,
+  dispatchRecoveryWebhooks,
   isDeliverableUrl,
   webhookBody,
   webhookFlavor,
@@ -144,6 +145,92 @@ describe("dispatch", () => {
       { ...critical, severity: "WARNING" },
     ]);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  const WARNING = { severity: "WARNING", type: "disk", message: "Disk" };
+  const UNUSUAL = { severity: "WARNING", type: "unusual", message: "Unusual" };
+  const OFFLINE = { severity: "CRITICAL", type: "offline", message: "Offline" };
+  const every = [critical, WARNING, UNUSUAL, OFFLINE];
+  const server = { name: "web-1", organizationId: "org1" };
+
+  /** The alert types a webhook with these events is told about. */
+  const toldAbout = async (events: string, ended = false) => {
+    fetchMock.mockClear();
+    prismaMock.webhook.findMany.mockResolvedValue([{ ...webhook, events }]);
+    if (ended) {
+      const startedAt = new Date("2026-12-01T10:00:00.000Z");
+      await dispatchRecoveryWebhooks(
+        server,
+        every.map((alert) => ({ ...alert, createdAt: startedAt })),
+        new Date("2026-12-01T10:30:00.000Z"),
+      );
+    } else {
+      await dispatchAlertWebhooks(server, every);
+    }
+    if (fetchMock.mock.calls.length === 0) return [];
+    const { alerts, resolved } = sentBody();
+    return (ended ? resolved : alerts).map((a: { type: string }) => a.type);
+  };
+
+  it.each([
+    ["all", ["cpu", "disk", "unusual", "offline"]],
+    ["critical", ["cpu"]],
+    ["warning", ["disk"]],
+    ["unusual", ["unusual"]],
+    ["offline", ["offline"]],
+    ["critical, offline", ["cpu", "offline"]],
+    ["critical_alert", ["cpu", "offline"]],
+    ["recovered", []],
+  ])("tells a webhook for %s only about %j", async (events, types) => {
+    expect(await toldAbout(events)).toEqual(types);
+  });
+
+  it.each([
+    ["all", ["cpu", "disk", "unusual", "offline"]],
+    ["critical_alert", ["cpu", "offline"]],
+    ["critical,recovered", ["cpu"]],
+    ["critical", []],
+  ])("tells a webhook for %s that %j ended", async (events, types) => {
+    expect(await toldAbout(events, true)).toEqual(types);
+  });
+});
+
+describe("choosing events", () => {
+  const create = (events: string) =>
+    asAdmin
+      .post("/api/webhooks")
+      .send({ name: "Ops", url: "https://example.com/hook", events });
+
+  it.each(["all", "critical_alert", "critical,offline,recovered"])(
+    "accepts %s",
+    async (events) => {
+      prismaMock.webhook.create.mockResolvedValue({ ...webhook, events });
+      await create(events).expect(201);
+    },
+  );
+
+  it.each(["", "everything", "critical,nonsense"])(
+    "refuses %j",
+    async (events) => {
+      await create(events).expect(400);
+      expect(prismaMock.webhook.create).not.toHaveBeenCalled();
+    },
+  );
+
+  it("changes a webhook, leaving out what isn't sent", async () => {
+    prismaMock.webhook.findFirst.mockResolvedValue(webhook);
+    prismaMock.webhook.update.mockResolvedValue({
+      ...webhook,
+      events: "warning",
+    });
+    await asAdmin
+      .put("/api/webhooks/w1")
+      .send({ events: "warning" })
+      .expect(200);
+    expect(prismaMock.webhook.update).toHaveBeenCalledWith({
+      where: { id: "w1" },
+      data: { events: "warning" },
+    });
   });
 });
 

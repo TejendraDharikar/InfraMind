@@ -17,6 +17,7 @@
     "lint:all": "yarn nx run-many -t lint",
     "db:push": "yarn workspace inframind-backend prisma db push",
     "db:generate": "yarn workspace inframind-backend prisma generate",
+    "reset-link": "cd apps/inframind-backend && tsx src/reset-link.ts",
     "db:seed": "yarn workspace inframind-backend run seed",
     "db:studio": "yarn workspace inframind-backend prisma studio",
     "prepare": "husky",
@@ -34,5 +35,8 @@
     "@ts-rest/core": "^3.52.1",
     "yarn": "^1.22.22",
     "zod": "^3.25.76"
+  },
+  "resolutions": {
+    "**/next/postcss": "^8.5.35"
   }
 }

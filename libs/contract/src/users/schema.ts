@@ -48,3 +48,15 @@ export type TUpdateUserBodySchema = z.infer<typeof UpdateUserBodySchema>;
 
 export const UserResponseSchema = envelope(UserSchema);
 export const UsersListResponseSchema = listEnvelope(UserSchema);
+
+/** Works once, until `expiresAt`. Making another replaces it. */
+export const PasswordResetLinkSchema = z.object({
+  url: z.string(),
+  expiresAt: DateTimeSchema,
+});
+
+export type TPasswordResetLinkSchema = z.infer<typeof PasswordResetLinkSchema>;
+
+export const PasswordResetLinkResponseSchema = envelope(
+  PasswordResetLinkSchema,
+);

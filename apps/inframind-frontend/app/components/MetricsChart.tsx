@@ -11,10 +11,9 @@ import {
   Title,
   Tooltip,
   Legend,
-  Filler,
   ChartOptions
 } from "chart.js";
-import type { Metric } from "../lib/api";
+import { METRICS, type ChartPoint } from "../lib/metrics";
 
 ChartJS.register(
   CategoryScale,
@@ -24,66 +23,63 @@ ChartJS.register(
   Title,
   Tooltip,
   Legend,
-  Filler
 );
 
 interface MetricsChartProps {
-  data: Metric[];
+  data: ChartPoint[];
   isLoading?: boolean;
   title?: string;
+  /** What the points are, shown in the corner. Defaults to "Latest n readings". */
+  caption?: string;
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The time of day, with the date once the points span more than a day. */
+const axisLabel = (time: Date, withDate: boolean) => {
+  const clock = time.toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit" });
+  return withDate
+    ? `${time.toLocaleDateString([], { month: "short", day: "numeric" })} ${clock}`
+    : clock;
+};
 
 export default function MetricsChart({
   data,
   isLoading,
   title = "Resource Utilization",
+  caption = `Latest ${data.length} readings`,
 }: MetricsChartProps) {
+  const points = useMemo(
+    () => [...data].sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()),
+    [data],
+  );
+
   const chartData = useMemo(() => {
-    if (!data || data.length === 0) return null;
-
-    // Sort chronologically
-    const sortedData = [...data].sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
-
-    const labels = sortedData.map((m) => {
-      const d = new Date(m.timestamp);
-      return `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
-    });
+    const first = points[0];
+    const last = points.at(-1);
+    if (!first || !last) return null;
+    const withDate = new Date(last.timestamp).getTime() - new Date(first.timestamp).getTime() > DAY_MS;
 
     return {
-      labels,
-      datasets: [
-        {
-          label: "CPU Usage (%)",
-          data: sortedData.map((m) => m.cpuUsage),
-          borderColor: "#3b82f6", // electric blue
-          backgroundColor: "rgba(59, 130, 246, 0.1)",
-          borderWidth: 2,
-          pointBackgroundColor: "#0f172a",
-          pointBorderColor: "#3b82f6",
-          pointBorderWidth: 2,
-          pointRadius: 3,
-          pointHoverRadius: 5,
-          tension: 0.4,
-          fill: true,
-        },
-        {
-          label: "Memory Usage (%)",
-          data: sortedData.map((m) => m.memoryUsage),
-          borderColor: "#06b6d4", // electric cyan
-          backgroundColor: "rgba(6, 182, 212, 0.1)",
-          borderWidth: 2,
-          pointBackgroundColor: "#0f172a",
-          pointBorderColor: "#06b6d4",
-          pointBorderWidth: 2,
-          pointRadius: 3,
-          pointHoverRadius: 5,
-          tension: 0.4,
-          fill: true,
-          hidden: true, // Hide by default to prevent clutter
-        },
-      ],
+      labels: points.map((point) => axisLabel(new Date(point.timestamp), withDate)),
+      datasets: METRICS.map(({ key, label, color }) => ({
+        label,
+        data: points.map((point) => point[key]),
+        borderColor: color,
+        backgroundColor: color,
+        borderWidth: 2,
+        // A reading with a gap on both sides has no line, so it needs a dot.
+        pointRadius: points.map((point, i) =>
+          point[key] !== null && (points[i - 1]?.[key] ?? null) === null && (points[i + 1]?.[key] ?? null) === null
+            ? 4
+            : 0,
+        ),
+        pointHoverRadius: 5,
+        pointHitRadius: 12,
+        spanGaps: false,
+      })),
     };
-  }, [data]);
+  }, [points]);
 
   const options: ChartOptions<"line"> = {
     responsive: true,
@@ -98,7 +94,7 @@ export default function MetricsChart({
         labels: {
           color: "#94a3b8", // slate-400
           usePointStyle: true,
-          pointStyle: "circle",
+          pointStyle: "line",
           padding: 20,
           font: { family: "var(--font-inter)", size: 12 }
         },
@@ -112,6 +108,15 @@ export default function MetricsChart({
         padding: 12,
         boxPadding: 6,
         usePointStyle: true,
+        callbacks: {
+          labelPointStyle: () => ({ pointStyle: "line", rotation: 0 }),
+          label: ({ dataIndex, datasetIndex, parsed }) => {
+            const metric = METRICS[datasetIndex];
+            const peak = metric && points[dataIndex]?.peak?.[metric.key];
+            const value = `${metric?.label}: ${(parsed.y ?? 0).toFixed(1)}%`;
+            return peak === undefined ? value : `${value} (peak ${peak.toFixed(1)}%)`;
+          },
+        },
         titleFont: { family: "var(--font-inter)", size: 13 },
         bodyFont: { family: "var(--font-inter)", size: 12 },
       },
@@ -134,7 +139,7 @@ export default function MetricsChart({
 
   if (isLoading) {
     return (
-      <div className="glass-card p-6 h-[400px] flex flex-col">
+      <div className="glass-card p-4 sm:p-6 h-[340px] sm:h-[400px] flex flex-col">
         <h3 className="text-lg font-semibold text-slate-100 mb-6 flex items-center gap-2">
           <span className="text-electric-blue">📈</span> {title}
         </h3>
@@ -144,13 +149,13 @@ export default function MetricsChart({
   }
 
   return (
-    <div className="glass-card p-6 h-[400px] flex flex-col">
-      <div className="flex justify-between items-center mb-6">
+    <div className="glass-card p-4 sm:p-6 h-[340px] sm:h-[400px] flex flex-col">
+      <div className="flex justify-between items-center gap-3 mb-4 sm:mb-6">
         <h3 className="text-lg font-semibold text-slate-100 flex items-center gap-2">
           <span className="text-electric-blue">📈</span> {title}
         </h3>
-        <span className="text-xs text-slate-500">
-          Latest {data.length} readings
+        <span className="shrink-0 text-xs text-slate-500">
+          {caption}
         </span>
       </div>
       

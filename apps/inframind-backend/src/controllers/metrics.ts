@@ -2,7 +2,7 @@ import type { AppRouteImplementation } from "@ts-rest/express";
 import type { inframindContract } from "@inframind/contract";
 import prisma from "../db";
 import { currentMember } from "../middleware/auth";
-import { recordMetric } from "../services/metrics";
+import { metricHistory, recordMetric } from "../services/metrics";
 import { created, list, notFound, ok } from "./helpers";
 
 type C = typeof inframindContract;
@@ -53,6 +53,17 @@ export const getLatestServerMetrics: AppRouteImplementation<
   return { ...response, body: { ...response.body, count: metrics.length } };
 };
 
+export const getServerMetricHistory: AppRouteImplementation<
+  C["getServerMetricHistory"]
+> = async ({ req, params, query }) => {
+  const { organizationId } = currentMember(req);
+  const server = await prisma.server.count({
+    where: { id: params.serverId, organizationId },
+  });
+  if (server === 0) return notFound("Server");
+  return ok(await metricHistory(params.serverId, query.range));
+};
+
 /** Records a metric sent by a signed-in user (agents use /agent/metrics). */
 export const createMetric: AppRouteImplementation<C["createMetric"]> = async ({
   req,
@@ -62,6 +73,7 @@ export const createMetric: AppRouteImplementation<C["createMetric"]> = async ({
   const { serverId, ...readings } = body;
   const server = await prisma.server.findFirst({
     where: { id: serverId, organizationId },
+    omit: { alertLimits: false },
   });
   if (!server) return notFound("Server");
   return created(await recordMetric(server, readings));

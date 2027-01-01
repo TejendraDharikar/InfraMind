@@ -8,6 +8,7 @@ import agentFiles from "./agent-files";
 import router from "./router";
 import { initSocket } from "./socket";
 import { startOfflineMonitor } from "./services/heartbeat";
+import { startMetricCleanup } from "./services/retention";
 import { buildOpenApiDocument } from "./config/openapi";
 
 const port = env.port;
@@ -15,7 +16,7 @@ const frontendOrigin = env.frontendOrigin;
 
 const app: Express = express();
 const httpServer = http.createServer(app);
-initSocket(httpServer, frontendOrigin);
+const io = initSocket(httpServer, frontendOrigin);
 
 // Trust X-Forwarded-For only from a proxy on this machine (the Next.js dev
 // rewrite), so rate limits see real client IPs. Override with TRUST_PROXY.
@@ -76,20 +77,36 @@ app.use("/api", (_req: Request, res: Response) => {
 });
 
 startOfflineMonitor(env.agentOfflineAfterSeconds);
+startMetricCleanup(env.metricRetentionDays);
 
-const server = httpServer.listen(port, () => {
+httpServer.listen(port, () => {
   console.log(`\n🚀 Inframind Backend API`);
   console.log(`   Server:  http://localhost:${port}`);
   console.log(`   Swagger: http://localhost:${port}/api-docs`);
   console.log(`   Health:  http://localhost:${port}/api/health\n`);
 });
 
+/** How long live connections and running requests get to finish. */
+const SHUTDOWN_GRACE_MS = 5 * 1000;
+/** Docker kills the process after 10 seconds, so give up before that. */
+const SHUTDOWN_LIMIT_MS = 8 * 1000;
+
 const shutdown = (signal: string) => {
   console.log(`\n🛑 ${signal} received, shutting down gracefully...`);
-  server.close(async () => {
+  setTimeout(() => process.exit(1), SHUTDOWN_LIMIT_MS).unref();
+
+  let finishing = false;
+  const finish = async () => {
+    if (finishing) return;
+    finishing = true;
     await prisma.$disconnect();
     process.exit(0);
-  });
+  };
+  // Live connections stay open by themselves, so the server would never finish
+  // closing. Socket.io closes them, then the HTTP server; browsers reconnect.
+  io.close(finish);
+  // A sleeping phone or a lost connection never answers: don't wait for it.
+  setTimeout(finish, SHUTDOWN_GRACE_MS).unref();
 };
-process.on("SIGTERM", () => shutdown("SIGTERM"));
-process.on("SIGINT", () => shutdown("SIGINT"));
+process.once("SIGTERM", () => shutdown("SIGTERM"));
+process.once("SIGINT", () => shutdown("SIGINT"));

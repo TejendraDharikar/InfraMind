@@ -1,8 +1,9 @@
 import type { NextFunction, Request, Response } from "express";
-import type { Membership, Organization, Server, User } from "@prisma/client";
+import type { Membership, Organization, User } from "@prisma/client";
 import { hasRole, type RouteAccess } from "@inframind/contract";
 import prisma from "../db";
-import { agentKeyFromHeader, hashAgentKey } from "../services/agent-keys";
+import { agentKeyFromHeader } from "../services/agent-keys";
+import { findAgentServer, type AgentServer } from "../services/agent-servers";
 import {
   SESSION_COOKIE,
   verifySession,
@@ -11,7 +12,6 @@ import {
 } from "../services/auth";
 
 export type SessionUser = Omit<User, "passwordHash">;
-export type AgentServer = Omit<Server, "agentKeyHash">;
 export type CurrentMembership = Membership & { organization: Organization };
 
 declare global {
@@ -87,9 +87,7 @@ export const authenticate = async (
   try {
     const agentKey = agentKeyFromHeader(req.headers.authorization);
     if (agentKey) {
-      const server = await prisma.server.findUnique({
-        where: { agentKeyHash: hashAgentKey(agentKey) },
-      });
+      const server = await findAgentServer(agentKey);
       if (server) req.agentServer = server;
     } else {
       const session = await sessionFromToken(req.cookies?.[SESSION_COOKIE]);

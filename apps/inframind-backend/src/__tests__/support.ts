@@ -11,7 +11,9 @@ const model = () => ({
   delete: jest.fn(),
   count: jest.fn(),
   aggregate: jest.fn(),
+  groupBy: jest.fn(),
   updateMany: jest.fn(),
+  upsert: jest.fn(),
   deleteMany: jest.fn(),
 });
 
@@ -19,6 +21,7 @@ const model = () => ({
 export const prismaMock = {
   organization: model(),
   membership: model(),
+  passwordReset: model(),
   user: model(),
   project: model(),
   subscription: model(),
@@ -27,6 +30,7 @@ export const prismaMock = {
   alert: model(),
   webhook: model(),
   $queryRaw: jest.fn(),
+  $executeRaw: jest.fn(),
   /** Runs a transaction callback against the mock itself (set by useUserDirectory). */
   $transaction: jest.fn(),
 };

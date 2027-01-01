@@ -1,14 +1,15 @@
 /**
  * Anomaly Detection Service
  *
- * Threshold-based anomaly detection for server metrics.
+ * Threshold-based anomaly detection for server metrics. Each server can have
+ * its own limits; the defaults are in the contract (DEFAULT_ALERT_LIMITS).
  * Analyzes incoming metrics and generates alert suggestions
  * when values exceed defined thresholds.
- *
- * Future: Replace with ML-based detection (Isolation Forest, etc.)
+ * What is unusual for one server, below its limits, is in baseline.ts.
  */
 
 import type { Severity } from "@prisma/client";
+import { DEFAULT_ALERT_LIMITS, type TAlertLimits } from "@inframind/contract";
 
 export interface AnomalyAlert {
   type: string;
@@ -24,62 +25,44 @@ interface MetricInput {
   serverName?: string;
 }
 
-interface ThresholdRule {
-  metric: keyof Pick<
-    MetricInput,
-    "cpuUsage" | "memoryUsage" | "networkUsage" | "diskUsage"
-  >;
-  warningThreshold: number;
-  criticalThreshold: number;
-  label: string;
-}
+type LimitedMetric = keyof TAlertLimits;
 
-const THRESHOLD_RULES: ThresholdRule[] = [
-  {
-    metric: "cpuUsage",
-    warningThreshold: 70,
-    criticalThreshold: 85,
-    label: "CPU usage",
-  },
-  {
-    metric: "memoryUsage",
-    warningThreshold: 75,
-    criticalThreshold: 90,
-    label: "Memory usage",
-  },
-  {
-    metric: "networkUsage",
-    warningThreshold: 80,
-    criticalThreshold: 95,
-    label: "Network usage",
-  },
-  {
-    metric: "diskUsage",
-    warningThreshold: 80,
-    criticalThreshold: 92,
-    label: "Disk usage",
-  },
+const RULES: {
+  type: LimitedMetric;
+  metric: `${LimitedMetric}Usage`;
+  label: string;
+}[] = [
+  { type: "cpu", metric: "cpuUsage", label: "CPU usage" },
+  { type: "memory", metric: "memoryUsage", label: "Memory usage" },
+  { type: "network", metric: "networkUsage", label: "Network usage" },
+  { type: "disk", metric: "diskUsage", label: "Disk usage" },
 ];
 
 /**
- * Analyze a set of metrics and return any anomaly alerts.
+ * Analyze a set of metrics and return any anomaly alerts. A metric whose limit
+ * is null is not looked at.
  */
-export function analyzeMetrics(metrics: MetricInput): AnomalyAlert[] {
+export function analyzeMetrics(
+  metrics: MetricInput,
+  limits: TAlertLimits = DEFAULT_ALERT_LIMITS,
+): AnomalyAlert[] {
   const alerts: AnomalyAlert[] = [];
   const serverLabel = metrics.serverName || "Server";
 
-  for (const rule of THRESHOLD_RULES) {
+  for (const rule of RULES) {
+    const limit = limits[rule.type];
+    if (!limit) continue;
     const value = metrics[rule.metric];
 
-    if (value >= rule.criticalThreshold) {
+    if (value >= limit.critical) {
       alerts.push({
-        type: rule.metric.replace("Usage", ""),
+        type: rule.type,
         message: `🔴 Critical: ${rule.label} at ${value.toFixed(1)}% on ${serverLabel}. Immediate action recommended — consider scaling resources or investigating runaway processes.`,
         severity: "CRITICAL",
       });
-    } else if (value >= rule.warningThreshold) {
+    } else if (value >= limit.warning) {
       alerts.push({
-        type: rule.metric.replace("Usage", ""),
+        type: rule.type,
         message: `⚠️ Warning: ${rule.label} at ${value.toFixed(1)}% on ${serverLabel}. Monitor closely — may require attention if trend continues.`,
         severity: "WARNING",
       });
@@ -87,9 +70,8 @@ export function analyzeMetrics(metrics: MetricInput): AnomalyAlert[] {
   }
 
   // Compound anomaly: multiple metrics elevated simultaneously
-  const elevatedCount = THRESHOLD_RULES.filter(
-    (rule) => metrics[rule.metric] >= rule.warningThreshold,
-  ).length;
+  // (each raised exactly one alert above)
+  const elevatedCount = alerts.length;
 
   if (elevatedCount >= 3) {
     alerts.push({
