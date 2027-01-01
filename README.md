@@ -251,6 +251,20 @@ If Render is down, the backend can run on your own computer behind a free [Cloud
 - Secrets are kept in `~/.config/inframind-backup`, outside the repository. It has its own `JWT_SECRET`, so everyone signs in again after a switch.
 - Agents keep the address they were installed with. To move back to Render without reinstalling them, add `inframind-api.tejendradharikar.com.np` to the Render service as a custom domain and point its DNS record there, instead of changing the address on Vercel.
 
+#### Moving the database
+
+Neon's free plan includes 100 compute-hours a month, and hours are saved only while the database sleeps. Connected agents send a reading every minute, so it stays awake, which uses them up in about 17 days; Neon then stops the database until the next month. Supabase's free plan has no such limit and allows 500 MB, about what 30 servers fill in 30 days.
+
+`scripts/move-database.sh` copies everything to a new, empty Supabase project. It only reads the old database. You need Docker and a root `.env` for the production database. Do this while nobody uses the site, because changes made after the copy stay behind.
+
+1. Create a Supabase project in Singapore. Nothing uses its Data API, so turn that off.
+2. `scripts/move-database.sh connect`: paste the address from **Connect → Session pooler** and type the password. The direct address needs IPv6, which Render doesn't have.
+3. `scripts/move-database.sh copy`: copies the data, closes the tables to Supabase's own web API, and compares every table.
+4. On Render, set both `DATABASE_URL` and `DATABASE_URL_UNPOOLED` to the address that `scripts/move-database.sh show` prints, and deploy.
+5. Put the same address in both `.env` files, and in `~/.config/inframind-backup/backend.env` if the backup backend is set up.
+
+To go back, set the old addresses on Render again. Keep the Neon project until the new one has worked for a while.
+
 ## Configuration
 
 Backend variables, read from `apps/inframind-backend/.env`:
