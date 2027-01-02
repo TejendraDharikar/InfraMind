@@ -54,7 +54,7 @@ export default function Alerts({ alerts, isLoading }: AlertsProps) {
             return (
               <div
                 key={alert.id}
-                className={`p-4 rounded-xl border ${config.bg} ${config.border} transition-all hover:bg-white/5 group`}
+                className={`enter-page p-4 rounded-xl border ${config.bg} ${config.border} transition-all hover:bg-white/5 group`}
               >
                 <div className="flex gap-3">
                   <div className="shrink-0 text-xl pt-0.5">{config.icon}</div>

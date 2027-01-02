@@ -66,7 +66,7 @@ export default function OrganizationSwitcher() {
       {open && (
         <div
           role="menu"
-          className="fixed left-4 right-4 top-16 sm:absolute sm:left-0 sm:right-auto sm:top-auto sm:mt-2 sm:w-72 rounded-xl border border-white/10 bg-navy-800 shadow-xl p-2"
+          className="enter-pop fixed left-4 right-4 top-16 sm:absolute sm:left-0 sm:right-auto sm:top-auto sm:mt-2 sm:w-72 rounded-xl border border-white/10 bg-navy-800 shadow-xl p-2"
         >
           <p className="px-3 pt-1 pb-2 text-xs font-medium uppercase tracking-wide text-slate-500">
             Organisations

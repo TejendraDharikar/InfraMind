@@ -1,0 +1,172 @@
+/*
+ * Movement shared by the whole site. Everything is visible without it, and
+ * globals.css switches it off for people who prefer reduced motion.
+ */
+
+/* ---- Turning towards the mouse (Tilt.tsx) ---- */
+
+.tilt-frame {
+  perspective: 1000px;
+}
+.tilt {
+  height: 100%;
+  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transform-style: preserve-3d;
+  transition: transform 350ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+/* ---- Appearing ---- */
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@keyframes swing-in {
+  from {
+    opacity: 0;
+    transform: perspective(1000px) rotateX(-14deg) translateY(28px) scale(0.97);
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* "backwards": no transform is left behind, so popups inside aren't trapped. */
+.enter-page {
+  animation: rise 380ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+}
+.enter-card {
+  animation: swing-in 650ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+}
+.enter-pop {
+  animation: pop 160ms ease-out backwards;
+}
+.enter-fade {
+  animation: fade 200ms ease-out backwards;
+}
+
+/* Cards in a grid, one after another. */
+.enter-each > * {
+  animation: swing-in 550ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+}
+.enter-each > :nth-child(2) {
+  animation-delay: 60ms;
+}
+.enter-each > :nth-child(3) {
+  animation-delay: 120ms;
+}
+.enter-each > :nth-child(4) {
+  animation-delay: 180ms;
+}
+.enter-each > :nth-child(n + 5) {
+  animation-delay: 240ms;
+}
+
+/* ---- Cards that lift under the mouse ---- */
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .lift {
+    transition:
+      transform 300ms cubic-bezier(0.2, 0.7, 0.2, 1),
+      box-shadow 300ms,
+      border-color 300ms;
+  }
+  .lift:hover {
+    transform: perspective(900px) translateY(-5px) rotateX(4deg);
+    box-shadow: 0 22px 40px -18px rgb(6 182 212 / 0.35);
+  }
+}
+
+/* ---- Following the scroll position ---- */
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  /* Browsers without scroll timelines show everything in place. */
+  @supports (animation-timeline: view()) {
+    .reveal,
+    .reveal-each > * {
+      animation: reveal linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 90%;
+    }
+    .reveal-each > :nth-child(3n + 2) {
+      animation-range: entry 12% cover 24%;
+    }
+    .reveal-each > :nth-child(3n) {
+      animation-range: entry 24% cover 30%;
+    }
+    .lay-back {
+      animation: lay-back linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 42%;
+    }
+  }
+}
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: perspective(1000px) rotateX(-16deg) translateY(48px);
+  }
+}
+@keyframes lay-back {
+  from {
+    transform: perspective(1400px) rotateX(24deg) scale(0.92);
+  }
+}
+
+/* ---- The numbered cubes on the home page ---- */
+
+.cube {
+  position: relative;
+  display: block;
+  width: 2.5rem;
+  height: 2.5rem;
+  margin: 0.6rem 0 0 0.3rem;
+  transform-style: preserve-3d;
+  transform: perspective(500px) rotateX(-22deg) rotateY(32deg);
+  animation: turn-cube 7s ease-in-out infinite alternate;
+}
+.cube > span,
+.cube::before,
+.cube::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  color: #fff;
+}
+.cube > span {
+  background: #2563eb;
+  transform: translateZ(1.25rem);
+}
+.cube::before {
+  background: #1e40af;
+  transform: rotateY(-90deg) translateZ(1.25rem);
+}
+.cube::after {
+  background: #60a5fa;
+  transform: rotateX(90deg) translateZ(1.25rem);
+}
+@keyframes turn-cube {
+  from {
+    transform: perspective(500px) rotateX(-26deg) rotateY(18deg);
+  }
+  to {
+    transform: perspective(500px) rotateX(-18deg) rotateY(42deg);
+  }
+}

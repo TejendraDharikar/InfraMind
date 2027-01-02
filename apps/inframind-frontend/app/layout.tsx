@@ -3,6 +3,7 @@ import { Inter } from "next/font/google";
 import { SITE } from "./lib/site";
 import "./globals.css";
 import "./styles/dashboard-grid.css";
+import "./styles/motion.css";
 
 const inter = Inter({
   variable: "--font-inter",
@@ -40,7 +41,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${inter.variable} h-full antialiased dark`}>
+    // The attribute keeps page changes instant while links within a page scroll smoothly.
+    <html lang="en" data-scroll-behavior="smooth" className={`${inter.variable} h-full antialiased dark`}>
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );

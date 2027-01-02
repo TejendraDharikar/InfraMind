@@ -15,7 +15,7 @@ export function AuthCard({
   footer: React.ReactNode;
 }) {
   return (
-    <div className="min-h-dvh bg-navy-900 flex items-center justify-center p-4 sm:p-6">
+    <div className="min-h-dvh bg-navy-900 bg-[radial-gradient(60rem_40rem_at_50%_0%,rgb(37_99_235/0.22),transparent)] flex items-center justify-center p-4 sm:p-6">
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
           <Link href="/" prefetch={false} className="text-3xl font-bold text-gradient tracking-wide">
@@ -23,7 +23,7 @@ export function AuthCard({
           </Link>
           <p className="text-slate-400 mt-2">Server monitoring and alerts for small teams</p>
         </div>
-        <div className="glass-card p-5 sm:p-8">
+        <div className="glass-card enter-card p-5 sm:p-8">
           <h1 className="text-xl font-semibold text-white">{title}</h1>
           <p className="text-sm text-slate-400 mt-1 mb-6">{subtitle}</p>
           {children}

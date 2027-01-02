@@ -89,7 +89,7 @@ export default function DashboardLayout({ children, minRole }: DashboardLayoutPr
                 </p>
               </div>
             ) : (
-              children
+              <div className="enter-page">{children}</div>
             )}
           </main>
         </div>
