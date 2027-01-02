@@ -1,12 +1,89 @@
 # Inframind
 
-**An AI-assisted DevOps dashboard for monitoring servers, spotting anomalies and handling alerts in real time.**
+<p align="center">
+  <a href="docs/3d/inframind.stl"><img src="docs/3d/system.svg" width="100%" alt="Your servers send readings to the backend. It checks them, stores them in the database, updates the live dashboard, and sends a message to Slack or Discord when something is wrong."></a>
+</p>
 
-Inframind collects resource metrics (CPU, memory, network, disk) from your servers. It checks every reading for anomalies, raises alerts when something looks wrong, and pushes everything live to a dashboard. Alerts can also be forwarded to external tools through webhooks.
+<p align="center">
+  <a href="https://inframind.tejendradharikar.com.np"><b>Open the site</b></a> ·
+  <a href="docs/3d/inframind.stl"><b>Turn the 3D model</b></a> ·
+  <a href="#getting-started"><b>Run it yourself</b></a> ·
+  <a href="#contents"><b>Reference</b></a>
+</p>
 
-> **Project status:** in active development. The backend API, the shared contract, authentication and the web dashboard are in place. See [Roadmap](#roadmap).
+**Inframind watches your Linux servers and messages your team on Slack or Discord when one runs hot, fills up or stops responding.** It is made for small teams that have servers but nobody whose job is to watch them.
+
+> **Project status:** live, and being tried out with a first group of teams. See [Roadmap](#roadmap).
+
+## The short version
+
+### What happens every minute
+
+The numbers match the picture above.
+
+1. **Your servers.** A small script, the *agent*, sends four numbers from each server: CPU, memory, disk and network use, in percent. It reads no files or logs and opens no ports.
+2. **Backend.** Checks each reading against the server's limits and against what is normal for that server.
+3. **Database.** Keeps 30 days of readings, so you can see what led up to a problem.
+4. **Live dashboard.** Shows new readings and alerts as they arrive, without reloading the page.
+5. **Slack or Discord.** Gets a message when something is wrong, and another when it is over.
+
+### When it messages you
+
+<p align="center">
+  <img src="docs/3d/alert.svg" width="100%" alt="Example of CPU use over 20 minutes. A spike of one reading is ignored. After one minute above the 85% limit there is one alert and one message. After five normal minutes the alert closes by itself.">
+</p>
+
+Messages are only useful if they are rare, so Inframind waits until a problem is real:
+
+| What happens | What Inframind does |
+| --- | --- |
+| A short spike | Nothing |
+| Usage stays over a limit for 1 minute | One alert, and one message |
+| The server sends nothing for about 3 minutes | A critical alert: it may be down |
+| Three or more metrics are high together | One extra critical alert |
+| Usage is far above normal for that server for 10 minutes | A warning, even below the limits. Needs 3 days of readings first |
+| Everything is normal again for 5 minutes | The alert closes itself, and a message says so |
+
+You can change the limits for each server, and choose which of these each Slack or Discord channel is told about. Details: [Anomaly detection](#anomaly-detection) and [Webhooks](#webhooks).
+
+### Who can do what
+
+<p align="center">
+  <img src="docs/3d/roles.svg" width="100%" alt="Four roles, each with more rights than the one before: viewer, member, admin and super admin.">
+</p>
+
+Every team has its own **organisation**, and nobody outside it can see its servers. One person can belong to several, with a different role in each. Details: [Organisations](#organisations) and [Authentication and roles](#authentication-and-roles).
+
+### What it is built from
+
+<p align="center">
+  <img src="docs/3d/layers.svg" width="100%" alt="Four layers: the dashboard (Next.js and React, on Vercel), the contract (one definition of every API route), the backend (Express, Socket.io and Prisma, on Render) and the database (Postgres, on Neon).">
+</p>
+
+The **contract** is what holds it together: each API route is written down once, and both the dashboard and the backend are checked against it. If one side changes and the other doesn't, the build fails. Details: [How it works](#how-it-works).
+
+### Start using it
+
+1. [Register](https://inframind.tejendradharikar.com.np/register). This creates your organisation.
+2. On **Servers**, add a server and choose **Connect agent**.
+3. Run the command it shows on that server. Readings arrive within seconds.
+4. Under **Settings**, add a Slack or Discord webhook and choose **Send test**.
+
+### Words used here
+
+| Word | Meaning |
+| --- | --- |
+| Agent | The script on your server that sends the readings |
+| Reading, or metric | CPU, memory, disk and network use at one moment |
+| Limit | The percentage at which a reading counts as a warning or as critical |
+| Alert | A problem Inframind has noticed: open, acknowledged or resolved |
+| Webhook | The address of a Slack or Discord channel, or of your own program, that gets the messages |
+| Organisation | A team's private space: its servers, alerts, members and webhooks |
+| Contract | The shared definition of the API in `libs/contract` |
 
 ---
+
+The rest of this page is the reference for people who work on the code.
 
 ## Contents
 
@@ -71,7 +148,7 @@ flowchart LR
     K[[libs/contract<br/>routes + zod schemas]]
 
     B -- "/api (proxied by Next.js)" --> R
-    A -- "POST /api/metrics" --> R
+    A -- "POST /api/agent/metrics" --> R
     R --> C --> DB
     C --> AD --> C
     C --> WH --> EXT
@@ -154,6 +231,9 @@ inframind/
 │           ├── authentication/  dashboard/  inframind/  users/  projects/  subscriptions/
 │           ├── common.ts           Envelopes, error shape, access metadata
 │           └── enums.ts            Mirrors the Prisma enums; role ranking
+├── agent/                          The agent and its installer, served by the backend
+├── docs/3d/                        The pictures and 3D model above; build.mjs draws them
+├── scripts/                        Backup backend, moving the database
 ├── docker-compose.yml
 ├── nx.json
 └── package.json                    Workspaces and root scripts
@@ -565,7 +645,7 @@ Settings explains where to find a Slack or Discord URL. **Send test** posts a sa
 yarn nx run inframind-backend:test
 ```
 
-13 suites run against a mocked Prisma client:
+15 suites run against a mocked Prisma client:
 
 - `admin.test.ts`: users, projects, subscriptions and the role rules.
 - `infrastructure.test.ts`: servers, metrics, alerts, webhooks, dashboard, access control and error mapping.
@@ -586,7 +666,7 @@ Because responses are validated against the contract, a test also fails if a han
 
 ## Development workflow
 
-- **Branches:** work on a feature branch and open a pull request into `main`.
+- **Branches:** work on a feature branch and open a pull request into `develop`. Merging `develop` into `main` deploys to production.
 - **Commits:** follow [Conventional Commits](https://www.conventionalcommits.org), e.g. `feat(auth): add password reset`. commitlint enforces this, and `.gitmessage` is a template.
 - **Pre-commit:** Husky runs `nx run-many -t lint` across all projects. A lint error blocks the commit.
 - **Secrets:** `.env` files and `*.db` files are git-ignored. Only `.env.example` is committed.
