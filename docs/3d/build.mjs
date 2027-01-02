@@ -197,10 +197,12 @@ picture("roles.svg", 1200, 560, "Four roles as steps, each with more rights: vie
 
 // ---- The model GitHub lets you turn ----
 
+// Taller than in the pictures, because GitHub first shows it from high up.
+const TALL = 1.5;
 const triangles = [];
 const quad = (a, b, c, d) => triangles.push([a, b, c], [a, c, d]);
 const solid = (x, y, z, w, d, h) => {
-  const p = (i, j, k) => [x + i * w, y + j * d, z + k * h];
+  const p = (i, j, k) => [x + i * w, y + j * d, (z + k * h) * TALL];
   quad(p(0, 0, 0), p(0, 1, 0), p(1, 1, 0), p(1, 0, 0));
   quad(p(0, 0, 1), p(1, 0, 1), p(1, 1, 1), p(0, 1, 1));
   quad(p(0, 0, 0), p(1, 0, 0), p(1, 0, 1), p(0, 0, 1));
@@ -209,14 +211,14 @@ const solid = (x, y, z, w, d, h) => {
   quad(p(0, 1, 0), p(0, 0, 0), p(0, 0, 1), p(0, 1, 1));
 };
 const drum = (x, y, z, r, h) => {
-  const ring = (i, k) => [x + r * Math.cos((i * Math.PI) / 24), y + r * Math.sin((i * Math.PI) / 24), z + k * h];
+  const ring = (i, k) => [x + r * Math.cos((i * Math.PI) / 24), y + r * Math.sin((i * Math.PI) / 24), (z + k * h) * TALL];
   for (let i = 0; i < 48; i++) {
     quad(ring(i, 0), ring(i + 1, 0), ring(i + 1, 1), ring(i, 1));
-    triangles.push([[x, y, z + h], ring(i, 1), ring(i + 1, 1)], [[x, y, z], ring(i + 1, 0), ring(i, 0)]);
+    triangles.push([[x, y, (z + h) * TALL], ring(i, 1), ring(i + 1, 1)], [[x, y, z * TALL], ring(i + 1, 0), ring(i, 0)]);
   }
 };
 
-solid(-190, -130, -6, 380, 260, 6); // the floor
+// No floor: GitHub shows one colour, and the parts would blend into it.
 for (const y of [-90, -25, 40]) {
   solid(-170, y, 0, 44, 44, 92); // servers, with their drive slots
   for (const z of [10, 30, 50, 70]) solid(-126, y + 5, z, 3, 34, 13);
