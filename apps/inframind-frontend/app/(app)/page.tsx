@@ -133,7 +133,7 @@ function Overview() {
       <DraggableDashboard>
         {{
           stats: (
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">
+            <div className="enter-each grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">
               <StatCard
                 title="Total Servers"
                 value={summary?.summary.totalServers ?? 0}

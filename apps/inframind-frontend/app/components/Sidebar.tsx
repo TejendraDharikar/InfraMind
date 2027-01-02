@@ -39,11 +39,11 @@ export default function Sidebar({ open, onClose }: { open: boolean; onClose: () 
       <button
         aria-label="Close menu"
         onClick={onClose}
-        className="lg:hidden fixed inset-0 z-20 bg-black/60"
+        className="enter-fade lg:hidden fixed inset-0 z-20 bg-black/60"
       />
     )}
     <div
-      className={`w-64 h-dvh bg-navy-900 border-r border-white/5 flex flex-col fixed left-0 top-0 z-30 transition-[transform,visibility] lg:visible lg:translate-x-0 ${
+      className={`w-64 h-dvh bg-navy-900 border-r border-white/5 flex flex-col fixed left-0 top-0 z-30 transition-[transform,visibility] duration-300 ease-out lg:visible lg:translate-x-0 ${
         open ? "visible translate-x-0" : "invisible -translate-x-full"
       }`}
     >

@@ -1,0 +1,319 @@
+/*
+ * The 3D picture on the home page, in plain CSS. `--u` is one unit of the
+ * 20 x 20 floor; it follows the width of the frame.
+ */
+.frame {
+  container-type: inline-size;
+  position: relative;
+  /* Pauses the animations while the scene is off the screen. It also cuts off
+     what sticks out, so the padding leaves room for corners and messages. */
+  content-visibility: auto;
+  padding: 3.5rem 2.5rem;
+  margin: -3.5rem -2.5rem;
+}
+.stage {
+  --u: calc(100cqw / 30);
+  --story: 13s;
+  position: relative;
+  height: calc(25 * var(--u));
+  perspective: calc(75 * var(--u));
+  transform-style: preserve-3d;
+}
+.glow {
+  position: absolute;
+  inset: 12% 8%;
+  background: radial-gradient(closest-side, rgb(37 99 235 / 0.4), transparent);
+  /* Far enough back not to cut through the floor. */
+  transform: translateZ(calc(-22 * var(--u))) scale(1.4);
+}
+.world {
+  position: absolute;
+  left: calc(5 * var(--u));
+  top: calc(4.6 * var(--u));
+  width: calc(20 * var(--u));
+  height: calc(20 * var(--u));
+  transform-style: preserve-3d;
+  transform: rotateX(57deg) rotateZ(45deg);
+  animation: sway 14s ease-in-out infinite alternate;
+}
+@keyframes sway {
+  from {
+    transform: rotateX(57deg) rotateZ(38deg);
+  }
+  to {
+    transform: rotateX(57deg) rotateZ(53deg);
+  }
+}
+
+/* ---- A block: only the three sides that are ever visible ---- */
+
+.block,
+.block > * {
+  position: absolute;
+}
+.block {
+  left: calc(var(--x) * var(--u));
+  top: calc(var(--y) * var(--u));
+  width: calc(var(--w) * var(--u));
+  height: calc(var(--d) * var(--u));
+  transform-style: preserve-3d;
+  transform: translateZ(calc(var(--z) * var(--u)));
+}
+.top {
+  inset: 0;
+  background: var(--top);
+  transform: translateZ(calc(var(--h) * var(--u)));
+}
+.front {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(var(--h) * var(--u));
+  background: var(--front);
+  transform: rotateX(-90deg);
+  transform-origin: bottom;
+}
+.side {
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: calc(var(--h) * var(--u));
+  background: var(--side);
+  transform: rotateY(90deg);
+  transform-origin: right;
+}
+
+.floor {
+  --top:
+    linear-gradient(rgb(148 163 184 / 0.1) 1px, transparent 1px) 0 0 / 100% 10%,
+    linear-gradient(90deg, rgb(148 163 184 / 0.1) 1px, transparent 1px) 0 0 / 10% 100%, #1c2b47;
+  --front: #152238;
+  --side: #101a2d;
+}
+.slate {
+  --top: #5b6b82;
+  --front: #334155;
+  --side: #1e293b;
+}
+.blue {
+  --top: #60a5fa;
+  --front: #2563eb;
+  --side: #1e40af;
+}
+.cyan {
+  --top: #67e8f9;
+  --front: #0891b2;
+  --side: #155e75;
+}
+
+/* ---- Servers ---- */
+
+.drives {
+  position: absolute;
+  inset: 7% 9%;
+  display: grid;
+  gap: 7%;
+}
+.drive {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: 9%;
+  border-radius: calc(0.2 * var(--u));
+  background: #0f172a;
+}
+.drive::after {
+  content: "";
+  width: calc(0.45 * var(--u));
+  height: calc(0.45 * var(--u));
+  border-radius: 50%;
+  background: #4ade80;
+  animation: blink 2.4s ease-in-out infinite;
+}
+.drive:nth-child(2)::after {
+  animation-delay: -0.9s;
+}
+.drive:nth-child(3)::after {
+  animation-delay: -1.7s;
+}
+@keyframes blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+/* The server in trouble. Without movement, the scene shows this moment. */
+.hot {
+  position: absolute;
+  inset: 0;
+  background: rgb(239 68 68 / 0.62);
+  animation: trouble var(--story) linear infinite;
+}
+@keyframes trouble {
+  0%,
+  22%,
+  62%,
+  100% {
+    opacity: 0;
+  }
+  26%,
+  34%,
+  42%,
+  50%,
+  58% {
+    opacity: 1;
+  }
+  30%,
+  38%,
+  46%,
+  54% {
+    opacity: 0.55;
+  }
+}
+
+/* ---- Readings on their way ---- */
+
+.track {
+  position: absolute;
+  left: calc(var(--x) * var(--u));
+  top: calc(var(--y) * var(--u));
+  width: calc(var(--length) * var(--u));
+  height: calc(0.5 * var(--u));
+  border-radius: 1em;
+  background: #334a73;
+  transform: translateZ(calc(0.65 * var(--u))) rotateZ(var(--turn, 0deg));
+  transform-origin: calc(0.25 * var(--u)) 50%;
+  overflow: hidden;
+}
+.track::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 55%, var(--light, #4ade80) 92%, #fff);
+  animation: travel 1.9s linear infinite;
+  animation-delay: var(--wait, 0s);
+}
+@keyframes travel {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* ---- The dashboard ---- */
+
+.screen {
+  position: absolute;
+  inset: 5% 4%;
+  border-radius: calc(0.25 * var(--u));
+  background: #0b1222;
+}
+.screen svg {
+  width: 100%;
+  height: 100%;
+}
+.line {
+  stroke-dasharray: 1;
+  animation: draw var(--story) linear infinite;
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  60%,
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* ---- The blocks of the backend breathe a little ---- */
+
+.beat {
+  animation: beat 3.8s ease-in-out infinite;
+}
+.beat:nth-child(even) {
+  animation-delay: -1.9s;
+}
+@keyframes beat {
+  50% {
+    transform: translateZ(calc((var(--z) + 0.7) * var(--u)));
+  }
+}
+
+/* ---- Messages ---- */
+
+.message {
+  position: absolute;
+  right: 4%;
+  top: 2%;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem 0.85rem;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  border-radius: 0.75rem;
+  background: rgb(30 41 59 / 0.94);
+  box-shadow: 0 18px 36px -12px rgb(0 0 0 / 0.65);
+  font-size: 0.8rem;
+  line-height: 1.25;
+  color: #e2e8f0;
+  transform: translateZ(calc(4 * var(--u)));
+}
+.message::before {
+  content: "";
+  flex: none;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--tone);
+  box-shadow: 0 0 12px var(--tone);
+}
+.message small {
+  display: block;
+  font-size: 0.72rem;
+  color: #94a3b8;
+}
+.alert {
+  --tone: #f87171;
+  animation: alert var(--story) ease-out infinite;
+}
+.recovered {
+  --tone: #4ade80;
+  opacity: 0;
+  animation: recovered var(--story) ease-out infinite;
+}
+@keyframes alert {
+  0%,
+  30% {
+    opacity: 0;
+    transform: translateZ(calc(4 * var(--u))) translateY(18px) scale(0.9);
+  }
+  33%,
+  62% {
+    opacity: 1;
+    transform: translateZ(calc(4 * var(--u)));
+  }
+  65%,
+  100% {
+    opacity: 0;
+    transform: translateZ(calc(4 * var(--u))) translateY(-14px);
+  }
+}
+@keyframes recovered {
+  0%,
+  65% {
+    opacity: 0;
+    transform: translateZ(calc(4 * var(--u))) translateY(18px) scale(0.9);
+  }
+  68%,
+  93% {
+    opacity: 1;
+    transform: translateZ(calc(4 * var(--u)));
+  }
+  97%,
+  100% {
+    opacity: 0;
+    transform: translateZ(calc(4 * var(--u))) translateY(-14px);
+  }
+}
